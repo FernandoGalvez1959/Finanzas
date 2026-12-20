@@ -56,6 +56,8 @@ th:first-child,td:first-child{text-align:left}
 th{color:var(--mut);font-weight:600}
 .note{font-size:.8rem;color:var(--mut);margin:8px 2px}
 .item{cursor:pointer}
+.pad{display:grid;grid-template-columns:repeat(3,76px);gap:14px;justify-content:center;margin-top:10px}
+.key{height:64px;border:0;border-radius:50%;background:var(--card);color:var(--tx);font-size:1.5rem;box-shadow:0 1px 3px #0002}
 </style>
 </head>
 <body>
@@ -66,12 +68,14 @@ th{color:var(--mut);font-weight:600}
 const KEY='misfinanzas.v1';
 const CATS=[
  {id:'inmuebles',n:'Inversiones inmobiliarias',i:'🏠',k:'auto',def:1.25},
+ {id:'ajuar',n:'Ajuar',i:'🛋️',k:'ajuar'},
  {id:'vehiculos',n:'Vehículos',i:'🚗',k:'auto',def:-2.5},
  {id:'cuentas',n:'Depósitos en c/c',i:'🏦',k:'manual'},
  {id:'plazos',n:'Depósitos a plazo fijo',i:'📅',k:'manual'},
  {id:'efectivo',n:'Dinero en efectivo',i:'💶',k:'manual'},
  {id:'fondos',n:'Fondos y acciones',i:'📈',k:'bolsa'},
- {id:'deudas',n:'Deudas',i:'💳',k:'manual',debt:true}
+ {id:'deudas',n:'Deudas en contra',i:'💳',k:'manual',debt:true},
+ {id:'deudasF',n:'Deudas a favor',i:'🤝',k:'manual',fav:true}
 ];
 const C=id=>CATS.find(c=>c.id===id);
 let S=load();
@@ -79,16 +83,17 @@ let view={name:'home'}, edit=false, filtro='todo';
 function load(){
  let s=null;try{s=JSON.parse(localStorage.getItem(KEY))}catch(e){}
  s=s||{};s.order=(s.order||[]).filter(id=>C(id));
- CATS.forEach(c=>{if(!s.order.includes(c.id))s.order.push(c.id)});
+ CATS.forEach((c,i)=>{if(!s.order.includes(c.id)){const prev=i?s.order.indexOf(CATS[i-1].id):-1;s.order.splice(prev+1,0,c.id)}});
+ if(s.ajuarPct==null)s.ajuarPct=5;
  s.data=s.data||{};CATS.forEach(c=>{s.data[c.id]=s.data[c.id]||[]});
  return s;
 }
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){alert('No se pudo guardar en el dispositivo.')}}
+function save(np){S.mod=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){alert('No se pudo guardar en el dispositivo.')}if(!np)fbSoon()}
 /* ===== Utilidades ===== */
 const eur=new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'});
-const money=v=>eur.format(v||0);
+const money=v=>S.hide?'•••••• €':eur.format(v||0);
 const pc=v=>(v>0?'+':'')+new Intl.NumberFormat('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2}).format(v)+' %';
-const sg=v=>(v>0?'+':'')+eur.format(v);
+const sg=v=>S.hide?'••••':(v>0?'+':'')+eur.format(v);
 const cls=v=>v>0?'pos':v<0?'neg':'';
 const r2=v=>Math.round(v*100)/100;
 const num=s=>{const v=parseFloat(String(s).trim().replace(/\s/g,'').replace(',','.'));return isNaN(v)?null:v};
@@ -142,27 +147,63 @@ async function refreshAll(){
  refreshing=false;save();render();
 }
 /* ===== Totales ===== */
-function totalCat(c){return S.data[c.id].filter(inAmb).reduce((s,it)=>s+val(c,it),0)}
+function totalCat(c){if(c.k==='ajuar')return S.data.inmuebles.filter(inAmb).reduce((s,it)=>s+r2(it.valor*S.ajuarPct/100),0);return S.data[c.id].filter(inAmb).reduce((s,it)=>s+val(c,it),0)}
+function totals(){let act=0;CATS.forEach(c=>{if(!c.debt&&!c.fav)act+=totalCat(c)});const fav=totalCat(C('deudasF')),con=totalCat(C('deudas'));return{act,fav,con,sal:act+fav-con}}
+/* ===== Clave de acceso ===== */
+let locked=!!S.pin,lockIn='',lockErr='',tHide=0;
+async function hash(x){const t=(S.salt||'')+x;try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return[...new Uint8Array(b)].map(v=>v.toString(16).padStart(2,'0')).join('')}catch(e){let h=5381;for(const ch of t)h=((h<<5)+h+ch.charCodeAt(0))|0;return 'x'+h}}
+function lockScreen(){
+ const n=S.pinLen||4;let dots='';for(let i=0;i<n;i++)dots+=i<lockIn.length?'● ':'○ ';
+ let keys='';[1,2,3,4,5,6,7,8,9,'',0,'⌫'].forEach(k=>{keys+=k===''?'<span></span>':`<button class="key" onclick="lk('${k}')">${k}</button>`});
+ $app.innerHTML=`<div style="text-align:center;padding-top:12vh"><div style="font-size:3rem">🔒</div><h1 style="margin:8px 0">Mis finanzas</h1><div class="mut">Introduce tu clave</div><div style="font-size:1.8rem;letter-spacing:6px;margin:18px 0">${dots}</div><div class="neg" style="min-height:1.4em">${lockErr}</div><div class="pad">${keys}</div></div>`;
+}
+async function lk(k){
+ if(k==='⌫')lockIn=lockIn.slice(0,-1);else if(lockIn.length<(S.pinLen||4))lockIn+=k;
+ lockErr='';
+ if(lockIn.length===(S.pinLen||4)){if(await hash(lockIn)===S.pin){locked=false;lockIn='';render();copiaAlAbrir();return}lockErr='Clave incorrecta';lockIn=''}
+ lockScreen();
+}
+function openPin(){
+ const m=document.createElement('div');m.className='modal';
+ m.innerHTML=`<div class="sheet"><h2 style="margin:0">Clave de acceso</h2>
+ ${S.pin?'<label>Clave actual</label><input id="p0" type="password" inputmode="numeric" maxlength="6">':''}
+ <label>Nueva clave (4 a 6 cifras)</label><input id="p1" type="password" inputmode="numeric" maxlength="6">
+ <label>Repetir nueva clave</label><input id="p2" type="password" inputmode="numeric" maxlength="6">
+ <div class="note">Protege la apertura de la app en este móvil. Si la olvidas, solo se puede entrar borrando los datos de la app y restaurando tu copia de seguridad.</div>
+ <button class="btn" id="ps">Guardar clave</button>${S.pin?'<button class="btn del" id="pq">Quitar clave</button>':''}<button class="btn sec" id="pc">Cancelar</button></div>`;
+ document.body.appendChild(m);const close=()=>m.remove();m.querySelector('#pc').onclick=close;
+ const chk=async()=>{if(S.pin&&await hash(m.querySelector('#p0').value)!==S.pin){alert('La clave actual no es correcta.');return false}return true};
+ m.querySelector('#ps').onclick=async()=>{if(!await chk())return;const a=m.querySelector('#p1').value,b=m.querySelector('#p2').value;
+  if(!/^\d{4,6}$/.test(a)){alert('Usa entre 4 y 6 cifras.');return}if(a!==b){alert('Las claves no coinciden.');return}
+  S.salt=S.salt||uid();S.pin=await hash(a);S.pinLen=a.length;save();close();alert('Clave guardada.')};
+ if(S.pin)m.querySelector('#pq').onclick=async()=>{if(!await chk())return;S.pin=null;save();close();alert('Clave quitada.')};
+}
 /* ===== Render ===== */
 const $app=document.getElementById('app');
 function go(v){view=v;edit=false;render();window.scrollTo(0,0)}
 function render(){
+ if(locked){lockScreen();return}
  if(view.name==='home')home();else if(view.name==='list')list(view.cat);else resumen();
 }
 function head(t,back){return `<header>${back?'<button class="ib" onclick="go({name:\'home\'})">←</button>':''}<h1>${t}</h1>${view.name==='home'?`<button class="ib ${edit?'on':''}" id="ed">${edit?'Hecho':'↕ Ordenar'}</button>`:''}</header>`}
 function home(){
  let h=head('💼 Mis finanzas');
+ const T=totals();
+ h+=`<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><span class="mut">Patrimonio neto${filtro!=='todo'?' · '+filtro:''}</span><span><button class="ib" id="eye">${S.hide?'🙈':'👁'}</button>${S.pin?' <button class="ib" id="lk">🔒</button>':''}</span></div><div class="big ${cls(T.sal)}">${money(T.sal)}</div><div class="mut">Activos ${money(T.act)} · A favor ${money(T.fav)} · En contra ${money(T.con)}</div></div>`;
  h+='<div id="tiles">';
  S.order.forEach(id=>{const c=C(id);const np=S.data[id].filter(it=>pend(c,it)).length;
   h+=`<div class="tile" data-id="${id}" ${edit?'':`onclick="go({name:'list',cat:'${id}'})"`}>
    ${edit?'<span class="handle">☰</span>':''}<span class="ic">${c.i}</span>
-   <span class="nm">${c.n}${np?`<span class="badge">${np} por actualizar</span>`:''}<div class="sub">${S.data[id].length} elemento(s)</div></span>
+   <span class="nm">${c.n}${np?`<span class="badge">${np} por actualizar</span>`:''}<div class="sub">${c.k==='ajuar'?S.ajuarPct+' % de tus inmuebles':S.data[id].length+' elemento(s)'}</div></span>
    ${edit?`<span class="arr"><span data-mv="-1">▲</span><span data-mv="1">▼</span></span>`:`<span class="am ${c.debt?'neg':''}">${money(totalCat(c))}</span>`}</div>`});
  h+='</div>';
  h+=`<button class="tile res" onclick="go({name:'resumen'})"><span class="ic">📊</span><span class="nm">Resumen<div class="sub">Totales, deudas y saldo</div></span></button>`;
+ h+=`<button class="tile" onclick="openCopias()" style="justify-content:center;margin-top:6px"><span class="nm" style="flex:none">💾 Copias de seguridad</span></button><button class="tile" onclick="openNube()" style="justify-content:center"><span class="nm" style="flex:none">☁ Nube${fbUser?' · '+esc(fbUser.email):''}</span></button>`;
  if(refreshing)h+='<div class="note">Consultando cotizaciones…</div>';
  $app.innerHTML=h;
  document.getElementById('ed').onclick=()=>{edit=!edit;render()};
+ document.getElementById('eye').onclick=()=>{S.hide=!S.hide;save();render()};
+ const lb=document.getElementById('lk');if(lb)lb.onclick=()=>{locked=true;render()};
  if(edit)dragSetup();
 }
 function dragSetup(){
@@ -183,24 +224,42 @@ function dragSetup(){
  });
 }
 function list(id){
- const c=C(id);let items=S.data[id].filter(inAmb);
+ const c=C(id);if(c.k==='ajuar')return listAjuar(c);let items=S.data[id].filter(inAmb);
  let h=head(c.i+' '+c.n,true);
  h+=`<div class="chips">${['todo','personal','profesional'].map(f=>`<button class="chip ${filtro===f?'on':''}" onclick="filtro='${f}';render()">${f[0].toUpperCase()+f.slice(1)}</button>`).join('')}</div>`;
- h+=`<div class="card"><div class="mut">Total ${c.debt?'pendiente':''}</div><div class="big ${c.debt?'neg':''}">${money(totalCat(c))}</div></div>`;
+ h+=`<div class="card"><div class="mut">Total ${c.debt?'pendiente de pagar':c.fav?'pendiente de cobrar':''}</div><div class="big ${c.debt?'neg':''}">${money(totalCat(c))}</div></div>`;
  if(c.k==='bolsa'){h+=`<button class="btn sec" onclick="refreshAll()" ${refreshing?'disabled':''}>${refreshing?'Consultando…':'🔄 Actualizar cotizaciones ahora'}</button>`}
  items.forEach(it=>{
   h+=`<div class="card item" onclick="openForm('${id}','${it.id}')"><div class="row" style="border:0;padding:0"><b>${esc(it.nombre)}</b><b class="${c.debt?'neg':''}">${money(val(c,it))}</b></div>`;
   h+=`<div class="mut">${it.amb==='profesional'?'Profesional':'Personal'}`;
   if(c.k==='auto')h+=` · ${pc(it.pct)} por trimestre · compra ${money(it.compra)}`;
   if(c.k==='manual'){h+=` · actualizado ${qLab(it.q)}`;if(pend(c,it))h+='<span class="badge">por actualizar</span>'}
-  if(c.k==='bolsa'){h+=` · ${it.part||0} part. a ${it.precio!=null?it.precio+' '+(it.mon||''):'—'}${it.fp?' ('+fdate(it.fp)+')':''}`;if(it.err)h+=`<br><span class="neg">⚠ ${esc(it.err)}</span>`;
-   h+=bolsaTabla(it)}
+  if(c.k==='bolsa'){h+=` · ${it.part||0} participaciones${it.mon&&it.mon!=='EUR'?' · cotiza en '+it.mon:''}`;if(it.err)h+=`<br><span class="neg">⚠ ${esc(it.err)}</span>`;
+   h+='</div>'+bolsaInfo(it)+bolsaTabla(it)+'<div>'}
   h+='</div></div>';
  });
  if(!items.length)h+='<div class="note">Todavía no hay nada aquí.</div>';
  h+=`<button class="btn" onclick="openForm('${id}')">+ Añadir</button>`;
  $app.innerHTML=h;
 }
+function listAjuar(c){
+ let h=head(c.i+' '+c.n,true);
+ h+=`<div class="chips">${['todo','personal','profesional'].map(f=>`<button class="chip ${filtro===f?'on':''}" onclick="filtro='${f}';render()">${f[0].toUpperCase()+f.slice(1)}</button>`).join('')}</div>`;
+ h+=`<div class="card"><div class="mut">Total ajuar</div><div class="big">${money(totalCat(c))}</div></div>`;
+ h+=`<div class="card"><label style="margin-top:0">% del valor de cada inversión inmobiliaria</label><input id="ajp" inputmode="decimal" value="${String(S.ajuarPct).replace('.',',')}" onchange="const v=num(this.value);if(v!=null){S.ajuarPct=v;save();render()}"><div class="note">Se calcula solo y se actualiza cuando cambia el valor de cada inmueble.</div></div>`;
+ S.data.inmuebles.filter(inAmb).forEach(it=>{h+=`<div class="card"><div class="row" style="border:0;padding:0"><b>${esc(it.nombre)}</b><b>${money(r2(it.valor*S.ajuarPct/100))}</b></div><div class="mut">${S.ajuarPct} % de ${money(it.valor)}</div></div>`});
+ if(!S.data.inmuebles.length)h+='<div class="note">Añade primero una inversión inmobiliaria.</div>';
+ $app.innerHTML=h;
+}
+function bolsaInfo(it){
+ if(it.pcompra==null||!it.part)return '';
+ const tc=r2(it.part*it.pcompra),act=it.precio!=null?r2(it.part*it.precio):null;
+ let h=`<div style="margin-top:8px" onclick="event.stopPropagation()"><div class="row"><span>Compra${it.fcompra?' · '+fdate(it.fcompra):''}</span><span>${it.pcompra} /part. · <b>${money(tc)}</b></span></div>`;
+ if(act!=null){h+=`<div class="row"><span>Ahora${it.fp?' · '+fdate(it.fp):''}</span><span>${it.precio} /part. · <b>${money(act)}</b></span></div>`;
+  const g=act-tc,p=tc?g/tc*100:0;h+=`<div class="row"><span>Resultado desde la compra</span><b class="${cls(g)}">${sg(g)} (${pc(p)})</b></div>`;
+  const yrs=it.fcompra?(Date.now()-new Date(it.fcompra))/(365.25*864e5):0;
+  h+=yrs>=1/12?`<div class="row"><span>Media anual (${yrs.toFixed(1).replace('.',',')} años)</span><b class="${cls(g)}">${pc(p/yrs)} · ${sg(g/yrs)}</b></div>`:`<div class="row"><span>Media anual</span><span class="mut">${it.fcompra?'con menos de 1 mes aún no se calcula':'falta la fecha de compra'}</span></div>`}
+ return h+'</div>'}
 function bolsaTabla(it){
  const qc=it.qc||{};const cq=qNow(),y=Math.floor(cq/4);let rows='';
  for(let q=cq-3;q<=cq;q++){const a=qc[q],b=qc[q-1];if(!a)continue;
@@ -215,15 +274,14 @@ function bolsaTabla(it){
 function resumen(){
  let h=head('📊 Resumen',true);
  h+=`<div class="chips">${['todo','personal','profesional'].map(f=>`<button class="chip ${filtro===f?'on':''}" onclick="filtro='${f}';render()">${f[0].toUpperCase()+f.slice(1)}</button>`).join('')}</div>`;
- let act=0,deu=0;h+='<div class="card">';
- S.order.forEach(id=>{const c=C(id);if(c.debt)return;const t=totalCat(c);act+=t;h+=`<div class="row"><span>${c.i} ${c.n}</span><b>${money(t)}</b></div>`});
- h+=`<div class="row"><b>Total activos</b><b>${money(act)}</b></div></div>`;
- const cd=C('deudas');deu=totalCat(cd);
- h+=`<div class="card"><div class="row"><span>${cd.i} Deudas</span><b class="neg">− ${money(deu)}</b></div></div>`;
- const sal=act-deu;
- h+=`<div class="card"><div class="mut">Saldo (activos − deudas)</div><div class="big ${cls(sal)}">${money(sal)}</div></div>`;
- h+=`<button class="btn sec" onclick="exportar()">⬇ Guardar copia de seguridad</button><button class="btn sec" onclick="document.getElementById('imp').click()">⬆ Restaurar copia</button><input type="file" id="imp" accept=".json,application/json" style="display:none" onchange="importar(this)">`;
- h+='<div class="note">Los datos se guardan solo en este dispositivo. Haz una copia de vez en cuando.</div>';
+ const T=totals();h+='<div class="card">';
+ S.order.forEach(id=>{const c=C(id);if(c.debt||c.fav)return;h+=`<div class="row"><span>${c.i} ${c.n}</span><b>${money(totalCat(c))}</b></div>`});
+ h+=`<div class="row"><b>Total activos</b><b>${money(T.act)}</b></div></div>`;
+ h+=`<div class="card"><div class="row"><span>🤝 Deudas a favor</span><b class="pos">+ ${money(T.fav)}</b></div><div class="row"><span>💳 Deudas en contra</span><b class="neg">− ${money(T.con)}</b></div></div>`;
+ const sal=T.sal;
+ h+=`<div class="card"><div class="mut">Saldo (activos + a favor − en contra)</div><div class="big ${cls(sal)}">${money(sal)}</div></div>`;
+ h+=`<button class="btn sec" onclick="openPin()">🔒 Clave de acceso</button><button class="btn sec" onclick="openCopias()">💾 Copias de seguridad</button>`;
+ h+='<div class="note">Los datos se guardan solo en este dispositivo; las copias de seguridad los protegen.</div>';
  $app.innerHTML=h;
 }
 /* ===== Formularios ===== */
@@ -241,7 +299,7 @@ function openForm(cid,id){
   if(it)f+=`<div class="card" style="margin-top:12px"><div class="row"><span>Valor actual</span><b>${money(it.valor)}</b></div>${it.hist.slice(-6).reverse().map(h=>`<div class="row mut"><span>${qLab(h.q)} · ${pc(h.pct)}</span><span>${money(h.desp)}</span></div>`).join('')}</div>`;
  }
  if(c.k==='manual'){
-  f+=`<label>${c.debt?'Importe pendiente (€)':'Saldo / importe actual (€)'}</label><input id="f_valor" inputmode="decimal" value="${it?fn(it.valor):''}">`;
+  f+=`<label>${c.debt?'Importe pendiente de pagar (€)':c.fav?'Importe pendiente de cobrar (€)':'Saldo / importe actual (€)'}</label><input id="f_valor" inputmode="decimal" value="${it?fn(it.valor):''}">`;
   if(c.id==='plazos')f+=`<label>Interés anual (%) · opcional</label><input id="f_int" inputmode="decimal" value="${it&&it.int!=null?fn(it.int):''}"><label>Vencimiento · opcional</label><input id="f_venc" type="date" value="${v('venc')}">`;
   f+='<div class="note">Al guardar se anota como actualización del trimestre actual.</div>';
   if(it&&it.hist.length)f+=`<div class="card">${it.hist.slice(-6).reverse().map(h=>`<div class="row mut"><span>${qLab(h.q)}</span><span>${money(h.valor)}</span></div>`).join('')}</div>`;
@@ -249,9 +307,10 @@ function openForm(cid,id){
  if(c.k==='bolsa'){
   f+=`<label>Símbolo de bolsa o ISIN (para consultar el precio)</label><input id="f_sim" value="${esc(v('simbolo'))}" placeholder="Ej. IE00B03HCZ61 o SAN.MC">
   <label>Nº de participaciones / acciones</label><input id="f_part" inputmode="decimal" value="${it&&it.part!=null?fn(it.part):''}">
-  <label>Precio actual (si no se consulta solo, ponlo a mano)</label><input id="f_precio" inputmode="decimal" value="${it&&it.precio!=null?fn(it.precio):''}">
-  <label>Precio medio de compra · opcional</label><input id="f_pcompra" inputmode="decimal" value="${it&&it.pcompra!=null?fn(it.pcompra):''}">`;
-  if(it&&it.pcompra&&it.precio&&it.part){const g=(it.precio-it.pcompra)*it.part;f+=`<div class="card"><div class="row"><span>Ganancia desde la compra</span><b class="${cls(g)}">${sg(g)} (${pc((it.precio/it.pcompra-1)*100)})</b></div></div>`}
+  <label>Fecha de compra</label><input id="f_fcompra" type="date" value="${v('fcompra')}">
+  <label>Precio de compra por participación (€)</label><input id="f_pcompra" inputmode="decimal" value="${it&&it.pcompra!=null?fn(it.pcompra):''}" oninput="tcalc()">
+  <div class="note" id="f_tc"></div>
+  <label>Precio actual por participación (si no se consulta solo, ponlo a mano)</label><input id="f_precio" inputmode="decimal" value="${it&&it.precio!=null?fn(it.precio):''}">`;
  }
  const m=document.createElement('div');m.className='modal';
  m.innerHTML=`<div class="sheet"><h2 style="margin:0 0 4px">${it?'Editar':'Añadir'} · ${c.n}</h2>${f}<button class="btn" id="sv">Guardar</button>${it?'<button class="btn del" id="dl">Eliminar</button>':''}<button class="btn sec" id="cn">Cancelar</button></div>`;
@@ -259,6 +318,7 @@ function openForm(cid,id){
  const close=()=>m.remove();
  m.onclick=e=>{if(e.target===m)close()};
  m.querySelector('#cn').onclick=close;
+ window.tcalc=()=>{const e=m.querySelector('#f_tc');if(!e)return;const a=num(m.querySelector('#f_part').value),b=num(m.querySelector('#f_pcompra').value);e.textContent=(a&&b!=null)?'Valor total de la compra: '+money(a*b):''};if(c.k==='bolsa'){m.querySelector('#f_part').oninput=window.tcalc;window.tcalc()}
  if(it)m.querySelector('#dl').onclick=()=>{if(confirm('¿Eliminar «'+it.nombre+'»? No se puede deshacer.')){S.data[cid]=S.data[cid].filter(x=>x!==it);save();close();render()}};
  m.querySelector('#sv').onclick=()=>{if(guardar(c,it,m)){close();render();if(c.k==='bolsa')refreshAll()}};
 }
@@ -283,24 +343,115 @@ function guardar(c,it,m){
  }
  if(c.k==='bolsa'){
   n.simbolo=g('f_sim').trim();if(it&&it.simbolo!==n.simbolo){n.yahoo=null;n.qc={}}
-  n.part=num(g('f_part'))||0;const p=num(g('f_precio'));if(p!=null)n.precio=p;n.pcompra=num(g('f_pcompra'));
+  n.part=num(g('f_part'))||0;n.fcompra=g('f_fcompra');const p=num(g('f_precio'));if(p!=null)n.precio=p;n.pcompra=num(g('f_pcompra'));
  }
  if(!it)S.data[c.id].push(n);save();return true;
 }
 /* ===== Copia de seguridad ===== */
-function exportar(){
- const b=new Blob([JSON.stringify(S)],{type:'application/json'});const a=document.createElement('a');
- a.href=URL.createObjectURL(b);a.download='mis-finanzas-'+new Date().toISOString().slice(0,10)+'.json';a.click();
+const BK='misfinanzas.copias';
+const ymd=(d=new Date())=>d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');
+const bkName=()=>'Finanzas'+ymd()+'.json';
+function bkList(){try{return JSON.parse(localStorage.getItem(BK))||[]}catch(e){return[]}}
+function empty(d){return !d||!d.data||Object.values(d.data).every(a=>!a.length)}
+function autoCopia(label){
+ try{
+  const l=bkList();if(empty(S)&&l.length&&!label)return;
+  const f=ymd(),k=f+(label||'');const e={k,f,l:label||'',t:Date.now(),d:JSON.stringify(S)};
+  const r=[e].concat(l.filter(x=>x.k!==k)).slice(0,12);
+  localStorage.setItem(BK,JSON.stringify(r));
+ }catch(e){}
 }
-function importar(inp){
- const f=inp.files[0];if(!f)return;const r=new FileReader();
- r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.data)throw 0;if(!confirm('Esto reemplaza los datos actuales. ¿Continuar?'))return;
-  localStorage.setItem(KEY,JSON.stringify(d));S=load();render()}catch(e){alert('Archivo no válido.')}};
- r.readAsText(f);
+function descargar(){
+ const b=new Blob([JSON.stringify(S)],{type:'application/json'});const a=document.createElement('a');
+ a.href=URL.createObjectURL(b);a.download=bkName();document.body.appendChild(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+}
+let fileDone=false;
+function copiaAlAbrir(){if(fileDone||locked)return;fileDone=true;if(S.autoFile!==false&&!empty(S))descargar()}
+function restaurar(txt,origen){
+ let d;try{d=JSON.parse(txt);if(!d.data)throw 0}catch(e){alert('Archivo no válido.');return false}
+ if(!confirm('Esto reemplaza los datos actuales por '+origen+'. Antes se guarda una copia de los actuales. ¿Continuar?'))return false;
+ autoCopia(' antes de restaurar');
+ localStorage.setItem(KEY,JSON.stringify(d));S=load();locked=!!S.pin;save();render();return true;
+}
+function openCopias(){
+ const m=document.createElement('div');m.className='modal';
+ const l=bkList();
+ const fd=k=>k.slice(6,8)+'/'+k.slice(4,6)+'/'+k.slice(0,4);
+ m.innerHTML=`<div class="sheet"><h2 style="margin:0">💾 Copias de seguridad</h2>
+ <button class="btn" id="b1">⬇ Guardar copia ahora (${bkName()})</button>
+ <button class="btn sec" id="b2">⬆ Restaurar desde un archivo</button><input type="file" id="bf" accept=".json,application/json" style="display:none">
+ <label>Descarga automática del archivo al abrir la app</label>
+ <select id="b3"><option value="1" ${S.autoFile!==false?'selected':''}>Sí, cada vez que abra la app</option><option value="0" ${S.autoFile===false?'selected':''}>No (solo copia interna)</option></select>
+ <div class="note">Además, cada vez que abres la app se guarda una copia interna (se conservan las últimas 12). Si el móvil bloquea la descarga automática, usa «Guardar copia ahora».</div>
+ <label>Copias internas</label>
+ ${l.length?l.map((x,i)=>`<div class="card item" data-i="${i}"><b>${fd(x.f)}${x.l}</b><div class="mut">${new Date(x.t).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'})} · toca para restaurar</div></div>`).join(''):'<div class="note">Todavía no hay copias.</div>'}
+ <button class="btn sec" id="b4">Cerrar</button></div>`;
+ document.body.appendChild(m);const close=()=>m.remove();
+ m.onclick=e=>{if(e.target===m)close()};m.querySelector('#b4').onclick=close;
+ m.querySelector('#b1').onclick=()=>{descargar()};
+ m.querySelector('#b2').onclick=()=>m.querySelector('#bf').click();
+ m.querySelector('#bf').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{if(restaurar(r.result,'«'+f.name+'»'))close()};r.readAsText(f)};
+ m.querySelector('#b3').onchange=e=>{S.autoFile=e.target.value==='1';save()};
+ m.querySelectorAll('[data-i]').forEach(c=>c.onclick=()=>{const x=l[+c.dataset.i];if(restaurar(x.d,'la copia del '+fd(x.f)))close()});
+}
+/* ===== Firebase (sincronización en la nube) ===== */
+let FB=null,fbUser=null,fbTimer=null,fbMsg='';
+const fbCfg=()=>{try{return JSON.parse(localStorage.getItem('misfinanzas.fb'))}catch(e){return null}};
+async function fbInit(){
+ if(FB)return FB;const cfg=fbCfg();if(!cfg)return null;
+ const b='https://www.gstatic.com/firebasejs/10.12.2/';
+ const [a,au,fs]=await Promise.all([import(b+'firebase-app.js'),import(b+'firebase-auth.js'),import(b+'firebase-firestore.js')]);
+ const app=a.initializeApp(cfg);FB={au,fs,auth:au.getAuth(app),db:fs.getFirestore(app)};
+ await new Promise(r=>{const u=au.onAuthStateChanged(FB.auth,x=>{fbUser=x;u();r()})});
+ return FB;
+}
+const fbRef=()=>FB.fs.doc(FB.db,'usuarios',fbUser.uid,'datos','finanzas');
+async function fbPush(){
+ try{await fbInit();if(!FB||!fbUser)return;await FB.fs.setDoc(fbRef(),{json:JSON.stringify(S),mod:S.mod||0,ts:Date.now()});fbMsg='☁ Sincronizado '+new Date().toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'})}
+ catch(e){fbMsg='☁ Sin sincronizar: '+(e.code||e.message)}
+}
+function fbSoon(){if(!fbCfg())return;clearTimeout(fbTimer);fbTimer=setTimeout(fbPush,3000)}
+async function fbSync(ask){
+ try{await fbInit();if(!FB||!fbUser)return;
+  const snap=await FB.fs.getDoc(fbRef());
+  if(!snap.exists()){await fbPush();return}
+  const r=snap.data();
+  if((r.mod||0)>(S.mod||0)+1000){
+   if(ask===false||confirm('Hay datos más recientes en la nube ('+new Date(r.mod).toLocaleString('es-ES')+'). ¿Cargarlos en este móvil?\n\nAceptar = usar los de la nube · Cancelar = quedarme con los de este móvil')){
+    autoCopia(' antes de cargar nube');localStorage.setItem(KEY,r.json);S=load();fbMsg='☁ Datos de la nube cargados';render();return}
+  }
+  await fbPush();
+ }catch(e){fbMsg='☁ Sin sincronizar: '+(e.code||e.message)}
+}
+function openNube(){
+ const m=document.createElement('div');m.className='modal';const cfg=fbCfg();
+ const close=()=>{m.remove()};
+ const draw=()=>{
+  let h='<h2 style="margin:0">☁ Nube (Firebase)</h2>';
+  if(!cfg){h+=`<div class="note">Pega aquí el bloque «firebaseConfig» que te da Firebase (todo el texto tal cual).</div><label>Configuración</label><textarea id="n_cfg" rows="8" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--tx)"></textarea><button class="btn" id="n_save">Guardar configuración</button>`}
+  else if(!fbUser){h+=`<label>Correo</label><input id="n_mail" type="email" autocomplete="username"><label>Contraseña</label><input id="n_pw" type="password" autocomplete="current-password"><button class="btn" id="n_in">Entrar</button><button class="btn sec" id="n_rm">Quitar configuración</button><div class="note">El usuario se crea desde la consola de Firebase (paso 4 de la guía).</div>`}
+  else{h+=`<div class="card"><div class="mut">Sesión iniciada</div><b>${esc(fbUser.email)}</b><div class="note">${esc(fbMsg||'Los cambios se envían solos a la nube a los pocos segundos.')}</div></div><button class="btn" id="n_sync">🔄 Sincronizar ahora</button><button class="btn sec" id="n_out">Cerrar sesión</button>`}
+  h+='<button class="btn sec" id="n_x">Cerrar</button>';
+  m.innerHTML='<div class="sheet">'+h+'</div>';
+  const q=i=>m.querySelector(i);
+  q('#n_x').onclick=close;
+  if(q('#n_save'))q('#n_save').onclick=()=>{const t=q('#n_cfg').value,c={};
+   ['apiKey','authDomain','projectId','storageBucket','messagingSenderId','appId'].forEach(k=>{const r=t.match(new RegExp('["\']?'+k+'["\']?\\s*:\\s*["\']([^"\']+)["\']'));if(r)c[k]=r[1]});
+   if(!c.apiKey||!c.projectId||!c.appId){alert('No encuentro apiKey, projectId y appId. Pega el bloque completo.');return}
+   localStorage.setItem('misfinanzas.fb',JSON.stringify(c));location.reload()};
+  if(q('#n_rm'))q('#n_rm').onclick=()=>{if(confirm('¿Quitar la configuración de Firebase de este móvil?')){localStorage.removeItem('misfinanzas.fb');location.reload()}};
+  if(q('#n_in'))q('#n_in').onclick=async()=>{try{await fbInit();await FB.au.signInWithEmailAndPassword(FB.auth,q('#n_mail').value.trim(),q('#n_pw').value);fbUser=FB.auth.currentUser;await fbSync();draw();render()}catch(e){alert('No se pudo entrar: '+(e.code||e.message))}};
+  if(q('#n_sync'))q('#n_sync').onclick=async()=>{fbMsg='Sincronizando…';draw();await fbSync();draw()};
+  if(q('#n_out'))q('#n_out').onclick=async()=>{await FB.au.signOut(FB.auth);fbUser=null;draw()};
+ };
+ document.body.appendChild(m);m.onclick=e=>{if(e.target===m)close()};
+ if(cfg)fbInit().then(draw).catch(()=>{fbMsg='';draw()});draw();
 }
 /* ===== Inicio ===== */
-runAuto();render();refreshAll();
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){runAuto();refreshAll()}});
+runAuto();autoCopia();render();copiaAlAbrir();refreshAll();if(fbCfg())fbInit().then(()=>fbSync()).then(render).catch(()=>{});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){tHide=Date.now()}else{if(S.pin&&Date.now()-tHide>60000){locked=true;lockIn=''}runAuto();render();refreshAll()}});
+if(/[?&]v=resumen/.test(location.search))view={name:'resumen'};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
