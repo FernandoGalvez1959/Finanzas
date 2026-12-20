@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Mis finanzas</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0f766e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mis finanzas">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#f3f5f7;--card:#fff;--tx:#14202b;--mut:#64707d;--pri:#0f766e;--pri2:#115e59;--ok:#15803d;--bad:#b91c1c;--line:#e2e8ee;--warn:#b45309}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1419;--card:#18212a;--tx:#e8eef3;--mut:#93a1ae;--pri:#2dd4bf;--pri2:#5eead4;--ok:#4ade80;--bad:#f87171;--line:#2a3643;--warn:#fbbf24}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:16px}
+#app{max-width:640px;margin:0 auto;padding:0 14px calc(40px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(12px + env(safe-area-inset-top)) 0 10px;display:flex;align-items:center;gap:10px}
+header h1{font-size:1.3rem;margin:0;flex:1}
+.ib{border:0;background:var(--card);color:var(--tx);border-radius:12px;padding:9px 13px;font-size:.95rem;box-shadow:0 1px 3px #0002}
+.ib.on{background:var(--pri);color:#fff}
+.tile{display:flex;align-items:center;gap:12px;background:var(--card);border-radius:16px;padding:16px;margin-bottom:10px;box-shadow:0 1px 3px #0002;width:100%;border:0;color:var(--tx);text-align:left;font:inherit;cursor:pointer}
+.tile .ic{font-size:1.7rem;width:42px;text-align:center}
+.tile .nm{flex:1;font-weight:600}
+.tile .sub{font-size:.85rem;color:var(--mut);font-weight:400}
+.tile .am{font-weight:700;white-space:nowrap}
+.tile.res{background:var(--pri);color:#fff;margin-top:6px}
+.tile.res .sub{color:#d5f5f1}
+.tile.dragging{opacity:.55;outline:2px dashed var(--pri)}
+.handle{touch-action:none;font-size:1.4rem;padding:4px 8px;color:var(--mut);user-select:none}
+.arr{display:flex;flex-direction:column;gap:2px}
+.arr span{padding:0 8px;font-size:.9rem;color:var(--mut);cursor:pointer}
+.badge{background:var(--warn);color:#fff;border-radius:9px;font-size:.7rem;padding:2px 7px;margin-left:6px;font-weight:600}
+.card{background:var(--card);border-radius:16px;padding:14px;margin-bottom:10px;box-shadow:0 1px 3px #0002}
+.row{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border:0}
+.mut{color:var(--mut);font-size:.85rem}
+.pos{color:var(--ok)}.neg{color:var(--bad)}
+.big{font-size:1.5rem;font-weight:800}
+.btn{border:0;background:var(--pri);color:#fff;border-radius:12px;padding:13px 16px;font-size:1rem;font-weight:600;width:100%;margin-top:8px}
+.btn.sec{background:var(--card);color:var(--tx);border:1px solid var(--line)}
+.btn.del{background:var(--bad)}
+.chips{display:flex;gap:8px;margin-bottom:12px}
+.chip{flex:1;border:1px solid var(--line);background:var(--card);color:var(--tx);border-radius:20px;padding:8px;font-size:.9rem}
+.chip.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.modal{position:fixed;inset:0;background:#0009;z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--bg);width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:16px 16px calc(24px + env(safe-area-inset-bottom))}
+label{display:block;font-size:.85rem;color:var(--mut);margin:12px 0 4px}
+input,select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--tx);font-size:1rem}
+table{width:100%;border-collapse:collapse;font-size:.85rem}
+th,td{padding:6px 4px;text-align:right;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--mut);font-weight:600}
+.note{font-size:.8rem;color:var(--mut);margin:8px 2px}
+.item{cursor:pointer}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+'use strict';
+/* ===== Datos ===== */
+const KEY='misfinanzas.v1';
+const CATS=[
+ {id:'inmuebles',n:'Inversiones inmobiliarias',i:'🏠',k:'auto',def:1.25},
+ {id:'vehiculos',n:'Vehículos',i:'🚗',k:'auto',def:-2.5},
+ {id:'cuentas',n:'Depósitos en c/c',i:'🏦',k:'manual'},
+ {id:'plazos',n:'Depósitos a plazo fijo',i:'📅',k:'manual'},
+ {id:'efectivo',n:'Dinero en efectivo',i:'💶',k:'manual'},
+ {id:'fondos',n:'Fondos y acciones',i:'📈',k:'bolsa'},
+ {id:'deudas',n:'Deudas',i:'💳',k:'manual',debt:true}
+];
+const C=id=>CATS.find(c=>c.id===id);
+let S=load();
+let view={name:'home'}, edit=false, filtro='todo';
+function load(){
+ let s=null;try{s=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+ s=s||{};s.order=(s.order||[]).filter(id=>C(id));
+ CATS.forEach(c=>{if(!s.order.includes(c.id))s.order.push(c.id)});
+ s.data=s.data||{};CATS.forEach(c=>{s.data[c.id]=s.data[c.id]||[]});
+ return s;
+}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){alert('No se pudo guardar en el dispositivo.')}}
+/* ===== Utilidades ===== */
+const eur=new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'});
+const money=v=>eur.format(v||0);
+const pc=v=>(v>0?'+':'')+new Intl.NumberFormat('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2}).format(v)+' %';
+const sg=v=>(v>0?'+':'')+eur.format(v);
+const cls=v=>v>0?'pos':v<0?'neg':'';
+const r2=v=>Math.round(v*100)/100;
+const num=s=>{const v=parseFloat(String(s).trim().replace(/\s/g,'').replace(',','.'));return isNaN(v)?null:v};
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const qOf=d=>d.getFullYear()*4+Math.floor(d.getMonth()/3);
+const qNow=()=>qOf(new Date());
+const qLab=q=>'T'+(q%4+1)+' '+Math.floor(q/4);
+const fdate=s=>s?new Date(s).toLocaleDateString('es-ES'):'';
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const val=(c,it)=>c.k==='bolsa'?r2((it.part||0)*(it.precio||0)):(it.valor||0);
+const inAmb=it=>filtro==='todo'||it.amb===filtro;
+const pend=(c,it)=>c.k==='manual'&&(it.q||0)<qNow();
+/* ===== Actualización trimestral automática ===== */
+function applyAuto(it){
+ let n=0,ch=false;const cq=qNow();
+ while(it.ult<cq&&n++<400){const a=it.valor;it.ult++;const v=r2(a*(1+it.pct/100));it.hist.push({q:it.ult,pct:it.pct,antes:a,desp:v});it.valor=v;ch=true}
+ return ch;
+}
+function runAuto(){let ch=false;['inmuebles','vehiculos'].forEach(id=>S.data[id].forEach(it=>{if(applyAuto(it))ch=true}));if(ch)save()}
+/* ===== Bolsa: consulta de precios ===== */
+async function getJSON(url){
+ const tries=[url,'https://corsproxy.io/?url='+encodeURIComponent(url),'https://api.allorigins.win/raw?url='+encodeURIComponent(url)];
+ for(const u of tries){
+  try{const ac=new AbortController();const t=setTimeout(()=>ac.abort(),9000);
+   const r=await fetch(u,{signal:ac.signal});clearTimeout(t);if(!r.ok)continue;return await r.json()}catch(e){}
+ }
+ throw new Error('sin conexión con el servicio de cotizaciones');
+}
+async function refreshOne(it){
+ let sym=(it.yahoo||it.simbolo||'').trim();
+ if(!sym)throw new Error('falta el símbolo o ISIN');
+ if(!it.yahoo&&/^[A-Za-z]{2}[A-Za-z0-9]{9}\d$/.test(sym)){
+  const s=await getJSON('https://query2.finance.yahoo.com/v1/finance/search?q='+encodeURIComponent(sym)+'&quotesCount=5&newsCount=0');
+  const q=(s.quotes||[])[0];if(!q)throw new Error('ISIN no encontrado');it.yahoo=q.symbol;sym=q.symbol;
+ }
+ const d=await getJSON('https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(sym)+'?range=2y&interval=1d');
+ const r=d.chart&&d.chart.result&&d.chart.result[0];if(!r)throw new Error('sin datos para '+sym);
+ const ts=r.timestamp||[],cl=(r.indicators.quote[0]||{}).close||[];
+ it.qc=it.qc||{};
+ for(let i=0;i<ts.length;i++){if(cl[i]==null)continue;const dt=new Date(ts[i]*1000);it.qc[qOf(dt)]={p:cl[i],d:dt.toISOString().slice(0,10)}}
+ const last=r.meta&&r.meta.regularMarketPrice!=null?r.meta.regularMarketPrice:cl.filter(x=>x!=null).pop();
+ if(last==null)throw new Error('sin precio');
+ it.precio=r2(last*10000)/10000;it.fp=new Date().toISOString();it.mon=(r.meta&&r.meta.currency)||'EUR';it.err=null;
+ it.qc[qNow()]={p:it.precio,d:new Date().toISOString().slice(0,10)};
+}
+let refreshing=false;
+async function refreshAll(){
+ if(refreshing)return;const list=S.data.fondos.filter(i=>i.simbolo||i.yahoo);if(!list.length)return;
+ refreshing=true;render();
+ for(const it of list){try{await refreshOne(it)}catch(e){it.err=e.message}}
+ refreshing=false;save();render();
+}
+/* ===== Totales ===== */
+function totalCat(c){return S.data[c.id].filter(inAmb).reduce((s,it)=>s+val(c,it),0)}
+/* ===== Render ===== */
+const $app=document.getElementById('app');
+function go(v){view=v;edit=false;render();window.scrollTo(0,0)}
+function render(){
+ if(view.name==='home')home();else if(view.name==='list')list(view.cat);else resumen();
+}
+function head(t,back){return `<header>${back?'<button class="ib" onclick="go({name:\'home\'})">←</button>':''}<h1>${t}</h1>${view.name==='home'?`<button class="ib ${edit?'on':''}" id="ed">${edit?'Hecho':'↕ Ordenar'}</button>`:''}</header>`}
+function home(){
+ let h=head('💼 Mis finanzas');
+ h+='<div id="tiles">';
+ S.order.forEach(id=>{const c=C(id);const np=S.data[id].filter(it=>pend(c,it)).length;
+  h+=`<div class="tile" data-id="${id}" ${edit?'':`onclick="go({name:'list',cat:'${id}'})"`}>
+   ${edit?'<span class="handle">☰</span>':''}<span class="ic">${c.i}</span>
+   <span class="nm">${c.n}${np?`<span class="badge">${np} por actualizar</span>`:''}<div class="sub">${S.data[id].length} elemento(s)</div></span>
+   ${edit?`<span class="arr"><span data-mv="-1">▲</span><span data-mv="1">▼</span></span>`:`<span class="am ${c.debt?'neg':''}">${money(totalCat(c))}</span>`}</div>`});
+ h+='</div>';
+ h+=`<button class="tile res" onclick="go({name:'resumen'})"><span class="ic">📊</span><span class="nm">Resumen<div class="sub">Totales, deudas y saldo</div></span></button>`;
+ if(refreshing)h+='<div class="note">Consultando cotizaciones…</div>';
+ $app.innerHTML=h;
+ document.getElementById('ed').onclick=()=>{edit=!edit;render()};
+ if(edit)dragSetup();
+}
+function dragSetup(){
+ const box=document.getElementById('tiles');
+ const commit=()=>{S.order=[...box.querySelectorAll('.tile')].map(t=>t.dataset.id);save()};
+ box.querySelectorAll('[data-mv]').forEach(b=>b.onclick=e=>{
+  e.stopPropagation();const t=b.closest('.tile'),d=+b.dataset.mv;
+  if(d<0&&t.previousElementSibling)box.insertBefore(t,t.previousElementSibling);
+  else if(d>0&&t.nextElementSibling)box.insertBefore(t.nextElementSibling,t);
+  commit();});
+ box.querySelectorAll('.handle').forEach(hd=>{
+  const t=hd.closest('.tile');
+  hd.onpointerdown=e=>{e.preventDefault();hd.setPointerCapture(e.pointerId);t.classList.add('dragging');
+   hd.onpointermove=ev=>{
+    const el=document.elementFromPoint(ev.clientX,ev.clientY);const o=el&&el.closest&&el.closest('#tiles .tile');
+    if(o&&o!==t){const a=t.getBoundingClientRect().top,b=o.getBoundingClientRect().top;if(a<b)o.after(t);else o.before(t)}};
+   hd.onpointerup=hd.onpointercancel=()=>{hd.onpointermove=null;t.classList.remove('dragging');commit()};};
+ });
+}
+function list(id){
+ const c=C(id);let items=S.data[id].filter(inAmb);
+ let h=head(c.i+' '+c.n,true);
+ h+=`<div class="chips">${['todo','personal','profesional'].map(f=>`<button class="chip ${filtro===f?'on':''}" onclick="filtro='${f}';render()">${f[0].toUpperCase()+f.slice(1)}</button>`).join('')}</div>`;
+ h+=`<div class="card"><div class="mut">Total ${c.debt?'pendiente':''}</div><div class="big ${c.debt?'neg':''}">${money(totalCat(c))}</div></div>`;
+ if(c.k==='bolsa'){h+=`<button class="btn sec" onclick="refreshAll()" ${refreshing?'disabled':''}>${refreshing?'Consultando…':'🔄 Actualizar cotizaciones ahora'}</button>`}
+ items.forEach(it=>{
+  h+=`<div class="card item" onclick="openForm('${id}','${it.id}')"><div class="row" style="border:0;padding:0"><b>${esc(it.nombre)}</b><b class="${c.debt?'neg':''}">${money(val(c,it))}</b></div>`;
+  h+=`<div class="mut">${it.amb==='profesional'?'Profesional':'Personal'}`;
+  if(c.k==='auto')h+=` · ${pc(it.pct)} por trimestre · compra ${money(it.compra)}`;
+  if(c.k==='manual'){h+=` · actualizado ${qLab(it.q)}`;if(pend(c,it))h+='<span class="badge">por actualizar</span>'}
+  if(c.k==='bolsa'){h+=` · ${it.part||0} part. a ${it.precio!=null?it.precio+' '+(it.mon||''):'—'}${it.fp?' ('+fdate(it.fp)+')':''}`;if(it.err)h+=`<br><span class="neg">⚠ ${esc(it.err)}</span>`;
+   h+=bolsaTabla(it)}
+  h+='</div></div>';
+ });
+ if(!items.length)h+='<div class="note">Todavía no hay nada aquí.</div>';
+ h+=`<button class="btn" onclick="openForm('${id}')">+ Añadir</button>`;
+ $app.innerHTML=h;
+}
+function bolsaTabla(it){
+ const qc=it.qc||{};const cq=qNow(),y=Math.floor(cq/4);let rows='';
+ for(let q=cq-3;q<=cq;q++){const a=qc[q],b=qc[q-1];if(!a)continue;
+  const p=b?(a.p/b.p-1)*100:null,im=b?(a.p-b.p)*(it.part||0):null;
+  rows+=`<tr><td>${qLab(q)}${q===cq?' (en curso)':''}</td><td>${a.p.toFixed(2)}<br><span class="mut">${fdate(a.d)}</span></td><td class="${cls(p)}">${p==null?'—':pc(p)}</td><td class="${cls(im)}">${im==null?'—':sg(im)}</td></tr>`}
+ const yr=(yy)=>{const a=qc[yy*4+3]||(yy===y?qc[cq]:null),b=qc[yy*4-1];if(!a||!b)return '';const p=(a.p/b.p-1)*100,im=(a.p-b.p)*(it.part||0);
+  return `<tr><td><b>Año ${yy}${yy===y?' (hasta hoy)':''}</b></td><td>${a.p.toFixed(2)}</td><td class="${cls(p)}">${pc(p)}</td><td class="${cls(im)}">${sg(im)}</td></tr>`};
+ const ys=yr(y)+yr(y-1);
+ if(!rows&&!ys)return '<div class="note">Sin histórico todavía: pulsa «Actualizar cotizaciones».</div>';
+ return `<table style="margin-top:8px" onclick="event.stopPropagation()"><tr><th>Trimestre</th><th>Valor fin trim.</th><th>%</th><th>Ganado/perdido</th></tr>${rows}${ys}</table>`;
+}
+function resumen(){
+ let h=head('📊 Resumen',true);
+ h+=`<div class="chips">${['todo','personal','profesional'].map(f=>`<button class="chip ${filtro===f?'on':''}" onclick="filtro='${f}';render()">${f[0].toUpperCase()+f.slice(1)}</button>`).join('')}</div>`;
+ let act=0,deu=0;h+='<div class="card">';
+ S.order.forEach(id=>{const c=C(id);if(c.debt)return;const t=totalCat(c);act+=t;h+=`<div class="row"><span>${c.i} ${c.n}</span><b>${money(t)}</b></div>`});
+ h+=`<div class="row"><b>Total activos</b><b>${money(act)}</b></div></div>`;
+ const cd=C('deudas');deu=totalCat(cd);
+ h+=`<div class="card"><div class="row"><span>${cd.i} Deudas</span><b class="neg">− ${money(deu)}</b></div></div>`;
+ const sal=act-deu;
+ h+=`<div class="card"><div class="mut">Saldo (activos − deudas)</div><div class="big ${cls(sal)}">${money(sal)}</div></div>`;
+ h+=`<button class="btn sec" onclick="exportar()">⬇ Guardar copia de seguridad</button><button class="btn sec" onclick="document.getElementById('imp').click()">⬆ Restaurar copia</button><input type="file" id="imp" accept=".json,application/json" style="display:none" onchange="importar(this)">`;
+ h+='<div class="note">Los datos se guardan solo en este dispositivo. Haz una copia de vez en cuando.</div>';
+ $app.innerHTML=h;
+}
+/* ===== Formularios ===== */
+function openForm(cid,id){
+ const c=C(cid);const it=id?S.data[cid].find(x=>x.id===id):null;
+ const v=(k,d='')=>it&&it[k]!=null?it[k]:d;
+ const fn=n=>String(n).replace('.',',');
+ let f=`<label>Nombre</label><input id="f_nombre" value="${esc(v('nombre'))}" placeholder="${c.k==='bolsa'?'Ej. Fondo Vanguard Global':'Descripción'}">
+ <label>Ámbito</label><select id="f_amb"><option value="personal" ${v('amb','personal')==='personal'?'selected':''}>Personal</option><option value="profesional" ${v('amb')==='profesional'?'selected':''}>Profesional</option></select>`;
+ if(c.k==='auto'){
+  f+=`<label>Valor de compra (€)</label><input id="f_compra" inputmode="decimal" value="${it?fn(it.compra):''}">
+  <label>Fecha de compra</label><input id="f_fecha" type="date" value="${v('fecha',new Date().toISOString().slice(0,10))}">
+  <label>% por trimestre (negativo = pérdida de valor) · próximos trimestres</label><input id="f_pct" inputmode="decimal" value="${fn(v('pct',c.def))}">`;
+  if(it&&it.hist.length){const l=it.hist[it.hist.length-1];f+=`<label>Corregir el % del último trimestre (${qLab(l.q)}, aplicado ${pc(l.pct)})</label><input id="f_pctu" inputmode="decimal" value="${fn(l.pct)}">`}
+  if(it)f+=`<div class="card" style="margin-top:12px"><div class="row"><span>Valor actual</span><b>${money(it.valor)}</b></div>${it.hist.slice(-6).reverse().map(h=>`<div class="row mut"><span>${qLab(h.q)} · ${pc(h.pct)}</span><span>${money(h.desp)}</span></div>`).join('')}</div>`;
+ }
+ if(c.k==='manual'){
+  f+=`<label>${c.debt?'Importe pendiente (€)':'Saldo / importe actual (€)'}</label><input id="f_valor" inputmode="decimal" value="${it?fn(it.valor):''}">`;
+  if(c.id==='plazos')f+=`<label>Interés anual (%) · opcional</label><input id="f_int" inputmode="decimal" value="${it&&it.int!=null?fn(it.int):''}"><label>Vencimiento · opcional</label><input id="f_venc" type="date" value="${v('venc')}">`;
+  f+='<div class="note">Al guardar se anota como actualización del trimestre actual.</div>';
+  if(it&&it.hist.length)f+=`<div class="card">${it.hist.slice(-6).reverse().map(h=>`<div class="row mut"><span>${qLab(h.q)}</span><span>${money(h.valor)}</span></div>`).join('')}</div>`;
+ }
+ if(c.k==='bolsa'){
+  f+=`<label>Símbolo de bolsa o ISIN (para consultar el precio)</label><input id="f_sim" value="${esc(v('simbolo'))}" placeholder="Ej. IE00B03HCZ61 o SAN.MC">
+  <label>Nº de participaciones / acciones</label><input id="f_part" inputmode="decimal" value="${it&&it.part!=null?fn(it.part):''}">
+  <label>Precio actual (si no se consulta solo, ponlo a mano)</label><input id="f_precio" inputmode="decimal" value="${it&&it.precio!=null?fn(it.precio):''}">
+  <label>Precio medio de compra · opcional</label><input id="f_pcompra" inputmode="decimal" value="${it&&it.pcompra!=null?fn(it.pcompra):''}">`;
+  if(it&&it.pcompra&&it.precio&&it.part){const g=(it.precio-it.pcompra)*it.part;f+=`<div class="card"><div class="row"><span>Ganancia desde la compra</span><b class="${cls(g)}">${sg(g)} (${pc((it.precio/it.pcompra-1)*100)})</b></div></div>`}
+ }
+ const m=document.createElement('div');m.className='modal';
+ m.innerHTML=`<div class="sheet"><h2 style="margin:0 0 4px">${it?'Editar':'Añadir'} · ${c.n}</h2>${f}<button class="btn" id="sv">Guardar</button>${it?'<button class="btn del" id="dl">Eliminar</button>':''}<button class="btn sec" id="cn">Cancelar</button></div>`;
+ document.body.appendChild(m);
+ const close=()=>m.remove();
+ m.onclick=e=>{if(e.target===m)close()};
+ m.querySelector('#cn').onclick=close;
+ if(it)m.querySelector('#dl').onclick=()=>{if(confirm('¿Eliminar «'+it.nombre+'»? No se puede deshacer.')){S.data[cid]=S.data[cid].filter(x=>x!==it);save();close();render()}};
+ m.querySelector('#sv').onclick=()=>{if(guardar(c,it,m)){close();render();if(c.k==='bolsa')refreshAll()}};
+}
+function guardar(c,it,m){
+ const g=i=>{const e=m.querySelector('#'+i);return e?e.value:''};
+ const nombre=g('f_nombre').trim();if(!nombre){alert('Pon un nombre.');return false}
+ const n=it||{id:uid(),hist:[]};n.nombre=nombre;n.amb=g('f_amb');
+ if(c.k==='auto'){
+  const compra=num(g('f_compra')),pct=num(g('f_pct')),fecha=g('f_fecha');
+  if(compra==null||pct==null||!fecha){alert('Revisa valor de compra, fecha y %.');return false}
+  const rebuild=!it||it.compra!==compra||it.fecha!==fecha;
+  n.pct=pct;
+  if(rebuild){if(it&&!confirm('Has cambiado la compra o la fecha: se recalculará el valor desde cero (se pierden correcciones manuales). ¿Seguir?'))return false;
+   n.compra=compra;n.fecha=fecha;n.valor=compra;n.hist=[];n.ult=qOf(new Date(fecha));applyAuto(n)}
+  else{const pu=m.querySelector('#f_pctu');if(pu&&n.hist.length){const p=num(pu.value);const l=n.hist[n.hist.length-1];
+    if(p!=null&&p!==l.pct){l.pct=p;l.desp=r2(l.antes*(1+p/100));n.valor=l.desp}}}
+ }
+ if(c.k==='manual'){
+  const v=num(g('f_valor'));if(v==null){alert('Pon un importe.');return false}
+  n.valor=v;n.q=qNow();const h=n.hist.find(x=>x.q===n.q);if(h)h.valor=v;else n.hist.push({q:n.q,valor:v});
+  if(c.id==='plazos'){n.int=num(g('f_int'));n.venc=g('f_venc')}
+ }
+ if(c.k==='bolsa'){
+  n.simbolo=g('f_sim').trim();if(it&&it.simbolo!==n.simbolo){n.yahoo=null;n.qc={}}
+  n.part=num(g('f_part'))||0;const p=num(g('f_precio'));if(p!=null)n.precio=p;n.pcompra=num(g('f_pcompra'));
+ }
+ if(!it)S.data[c.id].push(n);save();return true;
+}
+/* ===== Copia de seguridad ===== */
+function exportar(){
+ const b=new Blob([JSON.stringify(S)],{type:'application/json'});const a=document.createElement('a');
+ a.href=URL.createObjectURL(b);a.download='mis-finanzas-'+new Date().toISOString().slice(0,10)+'.json';a.click();
+}
+function importar(inp){
+ const f=inp.files[0];if(!f)return;const r=new FileReader();
+ r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.data)throw 0;if(!confirm('Esto reemplaza los datos actuales. ¿Continuar?'))return;
+  localStorage.setItem(KEY,JSON.stringify(d));S=load();render()}catch(e){alert('Archivo no válido.')}};
+ r.readAsText(f);
+}
+/* ===== Inicio ===== */
+runAuto();render();refreshAll();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){runAuto();refreshAll()}});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
