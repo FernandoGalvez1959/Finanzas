@@ -198,9 +198,47 @@ function openCierre(){
   save();m.remove();render()};
 }
 /* ===== Clave de acceso ===== */
-let locked=!!S.pin,lockIn='',lockErr='',tHide=0;
+let locked=!!(S.pin||S.pat),lockIn='',lockErr='',tHide=0,usePin=false,patFails=0,patUntil=0;
 async function hash(x){const t=(S.salt||'')+x;try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return[...new Uint8Array(b)].map(v=>v.toString(16).padStart(2,'0')).join('')}catch(e){let h=5381;for(const ch of t)h=((h<<5)+h+ch.charCodeAt(0))|0;return 'x'+h}}
+function patWidget(host,cb){
+ const NS='http://www.w3.org/2000/svg';
+ host.innerHTML='<svg viewBox="0 0 300 300" style="width:min(300px,80vw);height:min(300px,80vw);touch-action:none;display:block;margin:0 auto;user-select:none"></svg>';
+ const svg=host.firstChild,seq=[];let on=false,cur=null,bad=false;
+ const P=i=>({x:50+(i%3)*100,y:50+Math.floor(i/3)*100});
+ const mk=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);svg.appendChild(e);return e};
+ function draw(){
+  svg.innerHTML='';const col=bad?'#dc2626':'#0f766e';
+  if(seq.length){let d=seq.map((i,n)=>(n?'L':'M')+P(i).x+' '+P(i).y).join(' ');if(on&&cur)d+=' L'+cur.x+' '+cur.y;mk('path',{d,stroke:col,'stroke-width':6,fill:'none','stroke-linecap':'round','stroke-linejoin':'round',opacity:.8})}
+  for(let i=0;i<9;i++){const p=P(i),sel=seq.includes(i);mk('circle',{cx:p.x,cy:p.y,r:sel?16:11,fill:sel?col:'#94a3b8'});if(sel)mk('circle',{cx:p.x,cy:p.y,r:28,fill:'none',stroke:col,'stroke-width':2,opacity:.5})}
+ }
+ function pos(e){const r=svg.getBoundingClientRect();return{x:(e.clientX-r.left)*300/r.width,y:(e.clientY-r.top)*300/r.height}}
+ function move(e){
+  cur=pos(e);
+  for(let i=0;i<9;i++){const p=P(i);if(!seq.includes(i)&&Math.hypot(p.x-cur.x,p.y-cur.y)<34){
+   if(seq.length){const a=seq[seq.length-1],ax=a%3,ay=Math.floor(a/3),bx=i%3,by=Math.floor(i/3);
+    if(Math.abs(ax-bx)%2===0&&Math.abs(ay-by)%2===0&&(ax!==bx||ay!==by)){const mid=((ay+by)/2)*3+(ax+bx)/2;if(!seq.includes(mid))seq.push(mid)}}
+   seq.push(i);break}}
+  draw();
+ }
+ svg.onpointerdown=e=>{e.preventDefault();svg.setPointerCapture(e.pointerId);seq.length=0;bad=false;on=true;move(e)};
+ svg.onpointermove=e=>{if(on)move(e)};
+ svg.onpointerup=svg.onpointercancel=()=>{if(!on)return;on=false;cur=null;draw();if(seq.length)cb(seq.slice())};
+ draw();
+ return{reset(){seq.length=0;bad=false;draw()},fail(){bad=true;draw();setTimeout(()=>{seq.length=0;bad=false;draw()},700)}};
+}
+function patLock(){
+ const wait=Math.ceil((patUntil-Date.now())/1000);
+ $app.innerHTML=`<div style="text-align:center;padding-top:6vh"><div style="font-size:3rem">🔒</div><h1 style="margin:8px 0">Mis finanzas</h1><div class="mut">Dibuja tu patrón</div><div id="pw" style="margin:16px 0"></div><div class="neg" id="pe" style="min-height:1.4em">${lockErr}</div>${S.pin?'<button class="ib" onclick="usePin=true;lockScreen()">Usar clave numérica</button>':''}</div>`;
+ const w=patWidget(document.getElementById('pw'),async seq=>{
+  const pe=document.getElementById('pe');
+  if(Date.now()<patUntil){pe.textContent='Espera '+Math.ceil((patUntil-Date.now())/1000)+' s';w.fail();return}
+  if(seq.length>=5&&await hash('pat'+seq.join('-'))===S.pat){locked=false;patFails=0;lockErr='';usePin=false;render();copiaAlAbrir();return}
+  patFails++;lockErr='Patrón incorrecto';if(patFails>=5){patFails=0;patUntil=Date.now()+30000;lockErr='Demasiados intentos: espera 30 s'}
+  pe.textContent=lockErr;w.fail();
+ });
+}
 function lockScreen(){
+ if(S.pat&&!usePin)return patLock();
  const n=S.pinLen||4;let dots='';for(let i=0;i<n;i++)dots+=i<lockIn.length?'● ':'○ ';
  let keys='';[1,2,3,4,5,6,7,8,9,'',0,'⌫'].forEach(k=>{keys+=k===''?'<span></span>':`<button class="key" onclick="lk('${k}')">${k}</button>`});
  $app.innerHTML=`<div style="text-align:center;padding-top:12vh"><div style="font-size:3rem">🔒</div><h1 style="margin:8px 0">Mis finanzas</h1><div class="mut">Introduce tu clave</div><div style="font-size:1.8rem;letter-spacing:6px;margin:18px 0">${dots}</div><div class="neg" style="min-height:1.4em">${lockErr}</div><div class="pad">${keys}</div></div>`;
@@ -208,8 +246,22 @@ function lockScreen(){
 async function lk(k){
  if(k==='⌫')lockIn=lockIn.slice(0,-1);else if(lockIn.length<(S.pinLen||4))lockIn+=k;
  lockErr='';
- if(lockIn.length===(S.pinLen||4)){if(await hash(lockIn)===S.pin){locked=false;lockIn='';render();copiaAlAbrir();return}lockErr='Clave incorrecta';lockIn=''}
+ if(lockIn.length===(S.pinLen||4)){if(await hash(lockIn)===S.pin){locked=false;lockIn='';usePin=false;render();copiaAlAbrir();return}lockErr='Clave incorrecta';lockIn=''}
  lockScreen();
+}
+function openPat(){
+ const m=document.createElement('div');m.className='modal';document.body.appendChild(m);
+ const close=()=>m.remove();let nuevo=null,paso=S.pat?0:1;
+ const ui=(tit,msg,extra='')=>{m.innerHTML=`<div class="sheet"><h2 style="margin:0">Patrón de desbloqueo</h2><div class="mut" style="margin:8px 0">${tit}</div><div id="pw"></div><div class="note" id="pm">${msg}</div>${extra}<button class="btn sec" id="px">Cancelar</button></div>`;m.querySelector('#px').onclick=close};
+ async function run(){
+  if(paso===0){ui('Dibuja tu patrón actual','');const w=patWidget(m.querySelector('#pw'),async seq=>{if(await hash('pat'+seq.join('-'))===S.pat){paso=3;run()}else{m.querySelector('#pm').textContent='No es el patrón actual.';w.fail()}})}
+  else if(paso===3){ui('Patrón actual correcto','','<button class="btn" id="pc1">Cambiar patrón</button><button class="btn del" id="pq1">Quitar patrón</button>');m.querySelector('#pw').innerHTML='';
+   m.querySelector('#pc1').onclick=()=>{paso=1;run()};m.querySelector('#pq1').onclick=()=>{S.pat=null;save();close();alert('Patrón quitado.')}}
+  else if(paso===1){ui('Dibuja el patrón nuevo (mínimo 5 puntos)','Une al menos 5 puntos sin levantar el dedo.');const w=patWidget(m.querySelector('#pw'),seq=>{if(seq.length<5){m.querySelector('#pm').textContent='Necesitas unir al menos 5 puntos.';w.fail();return}nuevo=seq.join('-');paso=2;run()})}
+  else{ui('Repite el patrón para confirmar','');const w=patWidget(m.querySelector('#pw'),async seq=>{if(seq.join('-')!==nuevo){m.querySelector('#pm').textContent='No coincide. Vuelve a empezar.';w.fail();setTimeout(()=>{paso=1;run()},800);return}
+   S.salt=S.salt||uid();S.pat=await hash('pat'+nuevo);save();close();alert('Patrón guardado. Se pedirá al abrir la app.')})}
+ }
+ run();
 }
 function openPin(){
  const m=document.createElement('div');m.className='modal';
@@ -257,7 +309,7 @@ function head(t,back){return `<header>${back?'<button class="ib" onclick="go({na
 function home(){
  let h=head('💼 Mis finanzas');
  const T=totals();
- h+=`<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><span class="mut">Patrimonio neto${filtro!=='todo'?' · '+filtro:''}</span><span><button class="ib" id="eye">${S.hide?'🙈':'👁'}</button>${S.pin?' <button class="ib" id="lk">🔒</button>':''}</span></div><div class="big ${cls(T.sal)}">${money(T.sal)}</div><div class="mut">Activos ${money(T.act)} · A favor ${money(T.fav)} · En contra ${money(T.con)}</div></div>`;
+ h+=`<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><span class="mut">Patrimonio neto${filtro!=='todo'?' · '+filtro:''}</span><span><button class="ib" id="eye">${S.hide?'🙈':'👁'}</button>${(S.pin||S.pat)?' <button class="ib" id="lk">🔒</button>':''}</span></div><div class="big ${cls(T.sal)}">${money(T.sal)}</div><div class="mut">Activos ${money(T.act)} · A favor ${money(T.fav)} · En contra ${money(T.con)}</div></div>`;
  h+='<div id="tiles">';
  S.order.forEach(id=>{const c=C(id);const np=S.data[id].filter(it=>pend(c,it)).length;
   h+=`<div class="tile" data-id="${id}" ${edit?'':`onclick="go({name:'list',cat:'${id}'})"`}>
@@ -361,8 +413,8 @@ function resumen(){
  h+=`<div class="card"><div class="row"><span>🤝 Deudas a favor</span><b class="pos">+ ${money(T.fav)}</b></div><div class="row"><span>💳 Deudas en contra</span><b class="neg">− ${money(T.con)}</b></div></div>`;
  const sal=T.sal;
  h+=`<div class="card"><div class="mut">Saldo (activos + a favor − en contra)</div><div class="big ${cls(sal)}">${money(sal)}</div></div>`;
- h+=evolucion();h+=`<button class="btn sec" onclick="openPin()">🔒 Clave de acceso</button><button class="btn sec" onclick="openCopias()">💾 Copias de seguridad</button>`;
- h+='<div class="note">Los datos se guardan solo en este dispositivo; las copias de seguridad los protegen. · Versión 11</div>';
+ h+=evolucion();h+=`<button class="btn sec" onclick="openPat()">✋ Patrón de desbloqueo</button><button class="btn sec" onclick="openPin()">🔒 Clave de acceso</button><button class="btn sec" onclick="openCopias()">💾 Copias de seguridad</button>`;
+ h+='<div class="note">Los datos se guardan solo en este dispositivo; las copias de seguridad los protegen. · Versión 12</div>';
  $app.innerHTML=h;
 }
 /* ===== Formularios ===== */
@@ -455,7 +507,7 @@ function restaurar(txt,origen){
  let d;try{d=JSON.parse(txt);if(!d.data)throw 0}catch(e){alert('Archivo no válido.');return false}
  if(!confirm('Esto reemplaza los datos actuales por '+origen+'. Antes se guarda una copia de los actuales. ¿Continuar?'))return false;
  autoCopia(' antes de restaurar');
- localStorage.setItem(KEY,JSON.stringify(d));S=load();locked=!!S.pin;save();render();return true;
+ localStorage.setItem(KEY,JSON.stringify(d));S=load();locked=!!(S.pin||S.pat);save();render();return true;
 }
 function openCopias(){
  const m=document.createElement('div');m.className='modal';
@@ -535,7 +587,7 @@ function openNube(){
 /* ===== Inicio ===== */
 runAuto();takeSnap();autoCopia();render();copiaAlAbrir();refreshAll();if(fbCfg())fbInit().then(()=>fbSync()).then(render).catch(()=>{fbReady=true;fbMsg='☁ Sin sincronizar: sin conexión';render()});
 window.addEventListener('online',()=>{render();refreshAll();if(fbCfg())fbSync(false).then(render)});window.addEventListener('offline',render);
-document.addEventListener('visibilitychange',()=>{if(document.hidden){tHide=Date.now()}else{if(S.pin&&Date.now()-tHide>60000){locked=true;lockIn=''}runAuto();takeSnap();render();refreshAll()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){tHide=Date.now()}else{if((S.pin||S.pat)&&Date.now()-tHide>60000){locked=true;lockIn='';usePin=false}runAuto();takeSnap();render();refreshAll()}});
 if(/[?&]v=resumen/.test(location.search))view={name:'resumen'};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
