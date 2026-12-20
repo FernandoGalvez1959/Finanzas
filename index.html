@@ -157,6 +157,43 @@ async function refreshAll(){
 /* ===== Totales ===== */
 function totalCat(c){if(c.k==='ajuar')return S.data.inmuebles.filter(inAmb).reduce((s,it)=>s+r2(it.valor*S.ajuarPct/100),0);return S.data[c.id].filter(inAmb).reduce((s,it)=>s+val(c,it),0)}
 function totals(){let act=0;CATS.forEach(c=>{if(!c.debt&&!c.fav)act+=totalCat(c)});const fav=totalCat(C('deudasF')),con=totalCat(C('deudas'));return{act,fav,con,sal:act+fav-con}}
+/* ===== Evolución del patrimonio ===== */
+const FK={todo:'t',personal:'p',profesional:'r'};
+function takeSnap(){
+ try{
+  const f=filtro,o={};Object.keys(FK).forEach(k=>{filtro=k;o[FK[k]]=r2(totals().sal)});filtro=f;
+  S.snaps=S.snaps||{};S.snaps[ymd()]=o;
+  const cy=String(new Date().getFullYear()),last={};
+  Object.keys(S.snaps).sort().forEach(k=>{const y=k.slice(0,4);if(y!==cy)last[y]=k});
+  Object.keys(S.snaps).forEach(k=>{const y=k.slice(0,4);if(y!==cy&&last[y]!==k)delete S.snaps[k]});
+  localStorage.setItem(KEY,JSON.stringify(S));
+ }catch(e){}
+}
+function evolucion(){
+ const T=totals(),cy=new Date().getFullYear(),fk=FK[filtro];
+ const ys=new Set();Object.keys(S.snaps||{}).forEach(k=>ys.add(+k.slice(0,4)));Object.keys(S.cierres||{}).forEach(y=>ys.add(+y));
+ let rows='',nota='';
+ [...ys].filter(y=>y<cy).sort((a,b)=>b-a).forEach(y=>{
+  let v=null,fe='',man=false;
+  if(S.cierres&&S.cierres[y]!=null&&filtro==='todo'){v=S.cierres[y].t;man=true}
+  else{const ks=Object.keys(S.snaps||{}).filter(k=>k.slice(0,4)==y).sort();if(ks.length){const k=ks[ks.length-1];v=S.snaps[k][fk];fe=k}}
+  if(v==null)return;
+  const d=T.sal-v,pp=v?d/Math.abs(v)*100:null;
+  const exacto=fe===y+'1231';
+  rows+=`<tr><td>31/12/${y}${man?' (manual)':exacto||!fe?'':' *'}</td><td>${money(v)}</td><td class="${cls(d)}">${S.hide?'••••':(d>0?'+':'')+money(d)}</td><td class="${cls(d)}">${pp==null?'—':pc(pp)}</td></tr>`;
+  if(fe&&!exacto&&!man)nota+=`* ${y}: último dato guardado el ${fdate(fe.slice(0,4)+'-'+fe.slice(4,6)+'-'+fe.slice(6,8))}. `;
+ });
+ return `<div class="card"><div class="mut">Evolución del patrimonio · hoy ${new Date().toLocaleDateString('es-ES')}: <b>${money(T.sal)}</b></div>${rows?`<table style="margin-top:8px"><tr><th>Cierre</th><th>Patrimonio</th><th>Diferencia hasta hoy</th><th>%</th></tr>${rows}</table>`:'<div class="note">Aún no hay ningún cierre de año. La app guarda el patrimonio cada vez que la abres; el 31 de diciembre queda como cierre. También puedes añadir uno de años anteriores.</div>'}${nota?`<div class="note">${nota}</div>`:''}<button class="btn sec" onclick="openCierre()">+ Añadir o corregir un cierre anterior</button></div>`;
+}
+function openCierre(){
+ const m=document.createElement('div');m.className='modal';
+ m.innerHTML=`<div class="sheet"><h2 style="margin:0">Cierre de un año</h2><div class="note">Patrimonio neto total a 31 de diciembre de ese año (activos + deudas a favor − deudas en contra). Déjalo vacío para quitarlo.</div><label>Año</label><input id="c_y" inputmode="numeric" value="${new Date().getFullYear()-1}"><label>Patrimonio neto (€)</label><input id="c_v" inputmode="decimal"><button class="btn" id="c_s">Guardar</button><button class="btn sec" id="c_x">Cancelar</button></div>`;
+ document.body.appendChild(m);const q=i=>m.querySelector(i);q('#c_x').onclick=()=>m.remove();
+ q('#c_s').onclick=()=>{const y=parseInt(q('#c_y').value),v=num(q('#c_v').value);
+  if(!(y>1990&&y<new Date().getFullYear())){alert('Pon un año anterior al actual.');return}
+  S.cierres=S.cierres||{};if(q('#c_v').value.trim()==='')delete S.cierres[y];else if(v==null){alert('Importe no válido.');return}else S.cierres[y]={t:v};
+  save();m.remove();render()};
+}
 /* ===== Clave de acceso ===== */
 let locked=!!S.pin,lockIn='',lockErr='',tHide=0;
 async function hash(x){const t=(S.salt||'')+x;try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return[...new Uint8Array(b)].map(v=>v.toString(16).padStart(2,'0')).join('')}catch(e){let h=5381;for(const ch of t)h=((h<<5)+h+ch.charCodeAt(0))|0;return 'x'+h}}
@@ -321,7 +358,7 @@ function resumen(){
  h+=`<div class="card"><div class="row"><span>🤝 Deudas a favor</span><b class="pos">+ ${money(T.fav)}</b></div><div class="row"><span>💳 Deudas en contra</span><b class="neg">− ${money(T.con)}</b></div></div>`;
  const sal=T.sal;
  h+=`<div class="card"><div class="mut">Saldo (activos + a favor − en contra)</div><div class="big ${cls(sal)}">${money(sal)}</div></div>`;
- h+=`<button class="btn sec" onclick="openPin()">🔒 Clave de acceso</button><button class="btn sec" onclick="openCopias()">💾 Copias de seguridad</button>`;
+ h+=evolucion();h+=`<button class="btn sec" onclick="openPin()">🔒 Clave de acceso</button><button class="btn sec" onclick="openCopias()">💾 Copias de seguridad</button>`;
  h+='<div class="note">Los datos se guardan solo en este dispositivo; las copias de seguridad los protegen.</div>';
  $app.innerHTML=h;
 }
@@ -493,9 +530,9 @@ function openNube(){
  if(cfg)fbInit().then(draw).catch(()=>{fbMsg='';draw()});draw();
 }
 /* ===== Inicio ===== */
-runAuto();autoCopia();render();copiaAlAbrir();refreshAll();if(fbCfg())fbInit().then(()=>fbSync()).then(render).catch(()=>{fbReady=true;fbMsg='☁ Sin sincronizar: sin conexión';render()});
+runAuto();takeSnap();autoCopia();render();copiaAlAbrir();refreshAll();if(fbCfg())fbInit().then(()=>fbSync()).then(render).catch(()=>{fbReady=true;fbMsg='☁ Sin sincronizar: sin conexión';render()});
 window.addEventListener('online',()=>{render();refreshAll();if(fbCfg())fbSync(false).then(render)});window.addEventListener('offline',render);
-document.addEventListener('visibilitychange',()=>{if(document.hidden){tHide=Date.now()}else{if(S.pin&&Date.now()-tHide>60000){locked=true;lockIn=''}runAuto();render();refreshAll()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){tHide=Date.now()}else{if(S.pin&&Date.now()-tHide>60000){locked=true;lockIn=''}runAuto();takeSnap();render();refreshAll()}});
 if(/[?&]v=resumen/.test(location.search))view={name:'resumen'};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
