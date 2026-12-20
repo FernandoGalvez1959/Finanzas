@@ -103,6 +103,7 @@ const pc=v=>(v>0?'+':'')+new Intl.NumberFormat('es-ES',{minimumFractionDigits:2,
 const sg=v=>S.hide?'••••':(v>0?'+':'')+eur.format(v);
 const cls=v=>v>0?'pos':v<0?'neg':'';
 const r2=v=>Math.round(v*100)/100;
+const fmtIban=x=>String(x||'').replace(/[^a-zA-Z0-9]/g,'').toUpperCase().slice(0,34).replace(/(.{4})/g,'$1 ').trim();
 const num=s=>{const v=parseFloat(String(s).trim().replace(/\s/g,'').replace(',','.'));return isNaN(v)?null:v};
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const qOf=d=>d.getFullYear()*4+Math.floor(d.getMonth()/3);
@@ -261,7 +262,7 @@ function list(id){
   h+=`<div class="card item" onclick="openForm('${id}','${it.id}')"><div class="row" style="border:0;padding:0"><b>${esc(it.nombre)}</b><b class="${c.debt?'neg':''}">${money(val(c,it))}</b></div>`;
   h+=`<div class="mut">${it.amb==='profesional'?'Profesional':'Personal'}`;
   if(c.k==='auto')h+=` · ${pc(it.pct)} por trimestre · compra ${money(it.compra)}`;
-  if(c.k==='manual'){h+=` · actualizado ${qLab(it.q)}`;if(pend(c,it))h+='<span class="badge">por actualizar</span>'}
+  if(c.k==='manual'){if(it.iban)h+=`<br>IBAN ${S.hide?'•••• •••• •••• '+it.iban.slice(-4):esc(it.iban)}<br>`;h+=` · actualizado ${qLab(it.q)}`;if(pend(c,it))h+='<span class="badge">por actualizar</span>'}
   if(c.k==='bolsa'){h+=` · ${it.part||0} participaciones${it.mon&&it.mon!=='EUR'?' · cotiza en '+it.mon:''}`;if(it.err)h+=`<br><span class="neg">⚠ ${esc(it.err)}</span>`;
    h+='</div>'+bolsaInfo(it)+bolsaTabla(it)+'<div>'}
   h+='</div></div>';
@@ -340,6 +341,7 @@ function openForm(cid,id){
  }
  if(c.k==='manual'){
   f+=`<label>${c.debt?'Importe pendiente de pagar (€)':c.fav?'Importe pendiente de cobrar (€)':'Saldo / importe actual (€)'}</label><input id="f_valor" inputmode="decimal" value="${it?fn(it.valor):''}">`;
+  if(c.id==='cuentas'||c.id==='plazos')f+=`<label>IBAN · opcional</label><input id="f_iban" autocapitalize="characters" autocomplete="off" placeholder="ES00 0000 0000 0000 0000 0000" value="${esc(v('iban'))}" oninput="this.value=fmtIban(this.value)">`;
   if(c.id==='plazos')f+=`<label>Interés anual (%) · opcional</label><input id="f_int" inputmode="decimal" value="${it&&it.int!=null?fn(it.int):''}"><label>Vencimiento · opcional</label><input id="f_venc" type="date" value="${v('venc')}">`;
   f+='<div class="note">Al guardar se anota como actualización del trimestre actual.</div>';
   if(it&&it.hist.length)f+=`<div class="card">${it.hist.slice(-6).reverse().map(h=>`<div class="row mut"><span>${qLab(h.q)}</span><span>${money(h.valor)}</span></div>`).join('')}</div>`;
@@ -379,6 +381,7 @@ function guardar(c,it,m){
  if(c.k==='manual'){
   const v=num(g('f_valor'));if(v==null){alert('Pon un importe.');return false}
   n.valor=v;n.q=qNow();const h=n.hist.find(x=>x.q===n.q);if(h)h.valor=v;else n.hist.push({q:n.q,valor:v});
+  if(c.id==='cuentas'||c.id==='plazos')n.iban=fmtIban(g('f_iban'));
   if(c.id==='plazos'){n.int=num(g('f_int'));n.venc=g('f_venc')}
  }
  if(c.k==='bolsa'){
