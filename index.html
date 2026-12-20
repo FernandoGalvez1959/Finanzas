@@ -56,6 +56,9 @@ th:first-child,td:first-child{text-align:left}
 th{color:var(--mut);font-weight:600}
 .note{font-size:.8rem;color:var(--mut);margin:8px 2px}
 .item{cursor:pointer}
+table.cart{font-size:.72rem}
+table.cart th,table.cart td{padding:6px 3px;white-space:nowrap}
+table.cart td.fn{position:sticky;left:0;background:var(--card);font-weight:600;max-width:96px;overflow:hidden;text-overflow:ellipsis;padding-left:6px}
 .est{display:flex;align-items:center;gap:8px;border-radius:12px;padding:9px 12px;margin-bottom:12px;font-size:.9rem;font-weight:600;cursor:pointer}
 .est.ok{background:#16a34a22;color:var(--ok);border:1px solid var(--ok)}
 .est.bad{background:#dc262622;color:var(--bad);border:1px solid var(--bad)}
@@ -253,6 +256,7 @@ function list(id){
  h+=`<div class="chips">${['todo','personal','profesional'].map(f=>`<button class="chip ${filtro===f?'on':''}" onclick="filtro='${f}';render()">${f[0].toUpperCase()+f.slice(1)}</button>`).join('')}</div>`;
  h+=`<div class="card"><div class="mut">Total ${c.debt?'pendiente de pagar':c.fav?'pendiente de cobrar':''}</div><div class="big ${c.debt?'neg':''}">${money(totalCat(c))}</div></div>`;
  if(c.k==='bolsa'){h+=`<button class="btn sec" onclick="refreshAll()" ${refreshing?'disabled':''}>${refreshing?'Consultando…':'🔄 Actualizar cotizaciones ahora'}</button>`}
+ if(c.k==='bolsa'&&items.length)h+=bolsaResumen(items);
  items.forEach(it=>{
   h+=`<div class="card item" onclick="openForm('${id}','${it.id}')"><div class="row" style="border:0;padding:0"><b>${esc(it.nombre)}</b><b class="${c.debt?'neg':''}">${money(val(c,it))}</b></div>`;
   h+=`<div class="mut">${it.amb==='profesional'?'Profesional':'Personal'}`;
@@ -275,15 +279,27 @@ function listAjuar(c){
  if(!S.data.inmuebles.length)h+='<div class="note">Añade primero una inversión inmobiliaria.</div>';
  $app.innerHTML=h;
 }
+const mc=v=>S.hide?'••••':new Intl.NumberFormat('es-ES',{maximumFractionDigits:0}).format(v||0)+' €';
+const fs2=s=>s?new Date(s).toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit',year:'2-digit'}):'—';
+function bolsaResumen(items){
+ let tC=0,tA=0,r='';
+ items.forEach(it=>{const a=val(C('fondos'),it);
+  if(it.pcompra==null||!it.part){r+=`<tr><td class="fn">${esc(it.nombre)}</td><td>${fs2(it.fcompra)}</td><td>—</td><td>${mc(a)}</td><td>—</td><td>—</td></tr>`;return}
+  const c=r2(it.part*it.pcompra),g=a-c;tC+=c;tA+=a;
+  r+=`<tr><td class="fn">${esc(it.nombre)}</td><td>${fs2(it.fcompra)}</td><td>${mc(c)}</td><td>${mc(a)}</td><td class="${cls(g)}">${c?pc(g/c*100).replace(' %','%'):'—'}</td><td class="${cls(g)}">${S.hide?'••••':(g>0?'+':'')+mc(g)}</td></tr>`});
+ const g=tA-tC;
+ r+=`<tr style="font-weight:700"><td class="fn">TOTAL</td><td></td><td>${mc(tC)}</td><td>${mc(tA)}</td><td class="${cls(g)}">${tC?pc(g/tC*100).replace(' %','%'):'—'}</td><td class="${cls(g)}">${S.hide?'••••':(g>0?'+':'')+mc(g)}</td></tr>`;
+ return `<div class="card" style="padding:10px 6px"><div class="mut" style="margin:0 6px 6px">Resumen de la cartera</div><div style="overflow-x:auto"><table class="cart"><tr><th>Fondo</th><th>F. compra</th><th>Compra</th><th>Valor actual</th><th>G/P %</th><th>G/P €</th></tr>${r}</table></div><div class="note">El total solo suma los fondos con precio de compra.</div></div>`;
+}
 function bolsaInfo(it){
  if(it.pcompra==null||!it.part)return '';
  const tc=r2(it.part*it.pcompra),act=it.precio!=null?r2(it.part*it.precio):null;
- let h=`<div style="margin-top:8px" onclick="event.stopPropagation()"><div class="row"><span>Compra${it.fcompra?' · '+fdate(it.fcompra):''}</span><span>${it.pcompra} /part. · <b>${money(tc)}</b></span></div>`;
- if(act!=null){h+=`<div class="row"><span>Ahora${it.fp?' · '+fdate(it.fp):''}</span><span>${it.precio} /part. · <b>${money(act)}</b></span></div>`;
-  const g=act-tc,p=tc?g/tc*100:0;h+=`<div class="row"><span>Resultado desde la compra</span><b class="${cls(g)}">${sg(g)} (${pc(p)})</b></div>`;
+ let h=`<table class="cart" style="margin-top:8px" onclick="event.stopPropagation()"><tr><th></th><th>Fecha</th><th>Precio/part.</th><th>Importe</th></tr><tr><td class="fn">Compra</td><td>${fs2(it.fcompra)}</td><td>${it.pcompra}</td><td>${mc(tc)}</td></tr>`;
+ if(act!=null){h+=`<tr><td class="fn">Ahora</td><td>${fs2(it.fp)}</td><td>${it.precio}</td><td>${mc(act)}</td></tr>`;
+  const g=act-tc,p=tc?g/tc*100:0;h+=`<tr><td class="fn">Resultado</td><td></td><td class="${cls(g)}">${pc(p)}</td><td class="${cls(g)}">${S.hide?'••••':(g>0?'+':'')+mc(g)}</td></tr>`;
   const yrs=it.fcompra?(Date.now()-new Date(it.fcompra))/(365.25*864e5):0;
-  h+=yrs>=1/12?`<div class="row"><span>Media anual (${yrs.toFixed(1).replace('.',',')} años)</span><b class="${cls(g)}">${pc(p/yrs)} · ${sg(g/yrs)}</b></div>`:`<div class="row"><span>Media anual</span><span class="mut">${it.fcompra?'con menos de 1 mes aún no se calcula':'falta la fecha de compra'}</span></div>`}
- return h+'</div>'}
+  h+=yrs>=1/12?`<tr><td class="fn">Media anual</td><td>${yrs.toFixed(1).replace('.',',')} años</td><td class="${cls(g)}">${pc(p/yrs)}</td><td class="${cls(g)}">${S.hide?'••••':(g>0?'+':'')+mc(g/yrs)}</td></tr>`:`<tr><td class="fn">Media anual</td><td colspan="3" class="mut">${it.fcompra?'aún no (menos de 1 mes)':'falta la fecha de compra'}</td></tr>`}
+ return h+'</table>'}
 function bolsaTabla(it){
  const qc=it.qc||{};const cq=qNow(),y=Math.floor(cq/4);let rows='';
  for(let q=cq-3;q<=cq;q++){const a=qc[q],b=qc[q-1];if(!a)continue;
@@ -374,7 +390,7 @@ function guardar(c,it,m){
 /* ===== Copia de seguridad ===== */
 const BK='misfinanzas.copias';
 const ymd=(d=new Date())=>d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');
-const bkName=()=>'Finanzas'+ymd()+'.json';
+const bkName=()=>'Finanzas '+ymd()+'.json';
 function bkList(){try{return JSON.parse(localStorage.getItem(BK))||[]}catch(e){return[]}}
 function empty(d){return !d||!d.data||Object.values(d.data).every(a=>!a.length)}
 function autoCopia(label){
