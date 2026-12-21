@@ -78,7 +78,7 @@ const CATS=[
  {id:'ajuar',n:'Ajuar',i:'🛋️',k:'ajuar'},
  {id:'vehiculos',n:'Vehículos',i:'🚗',k:'auto',def:-2.5},
  {id:'cuentas',n:'Depósitos en c/c',i:'🏦',k:'manual'},
- {id:'plazos',n:'Depósitos a plazo fijo',i:'📅',k:'manual'},
+ {id:'plazos',n:'Otras inversiones mobiliarias',i:'📅',k:'manual'},
  {id:'efectivo',n:'Dinero en efectivo',i:'💶',k:'manual'},
  {id:'fondos',n:'Fondos y acciones',i:'📈',k:'bolsa'},
  {id:'deudas',n:'Deudas en contra',i:'💳',k:'manual',debt:true},
@@ -388,7 +388,7 @@ function resumen(){
  const sal=T.sal;
  h+=`<div class="card"><div class="mut">Saldo (activos + a favor − en contra)</div><div class="big ${cls(sal)}">${money(sal)}</div></div>`;
  h+=evolucion();h+=`<button class="btn sec" onclick="openPin()">🔒 Clave de acceso</button><button class="btn sec" onclick="openCopias()">💾 Copias de seguridad</button>`;
- h+='<div class="note">Los datos se guardan solo en este dispositivo; las copias de seguridad los protegen. · Versión 12</div>';
+ h+='<div class="note">Los datos se guardan solo en este dispositivo; las copias de seguridad los protegen. · Versión 13</div>';
  $app.innerHTML=h;
 }
 /* ===== Formularios ===== */
