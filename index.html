@@ -62,6 +62,7 @@ table.sb{font-size:.66rem}
 table.sb th,table.sb td{padding:5px 2px;white-space:nowrap}
 table.sb td.fn{position:sticky;left:0;background:var(--card);font-weight:600;max-width:72px;white-space:normal;padding-left:5px;text-align:left}
 table.sb td.cg{text-align:left;white-space:normal;max-width:60px;padding-left:6px}
+table.sb.pr td.fn{max-width:108px}
 table.cart td.fn{position:sticky;left:0;background:var(--card);font-weight:600;max-width:96px;overflow:hidden;text-overflow:ellipsis;padding-left:6px}
 .est{display:flex;align-items:center;gap:8px;border-radius:12px;padding:9px 12px;margin-bottom:12px;font-size:.9rem;font-weight:600;cursor:pointer}
 .est.ok{background:#16a34a22;color:var(--ok);border:1px solid var(--ok)}
@@ -97,6 +98,10 @@ function load(){
  CATS.forEach((c,i)=>{if(!s.order.includes(c.id)){const prev=i?s.order.indexOf(CATS[i-1].id):-1;s.order.splice(prev+1,0,c.id)}});
  if(s.ajuarPct==null)s.ajuarPct=5;
  s.subs=s.subs||[];
+ if(!s.pres){const SD=[['CONTRIBUCIÓN OTERO (DATOS EN COMÚN)(COMÚN Y FERNANDO)','m'],['CONTRIBUCIÓN GIJÓN (DATOS EN COMÚN)','m'],['COMIDA Y PRODUCTOS LIMPIEZA - OTERO','m'],['SEÑORA LIMPIEZA-OTERO','m'],['ELECTRICIDAD-OTERO','m'],['AGUA-OTERO','m'],['TELEFONIA-OTERO','m'],['REVISION COCHE','a'],['RUEDAS COCHE CADA CUATRO AÑOS','c'],['COMBUSTIBLE','m'],['SPOTIFY','m'],['DAZN','m'],['OPENAI','m'],['QUILLBOT','m'],['FITME','m'],['MÓVIL BICI','m'],['OCIO MES-FER (FUERA DE COMÚN)','m'],['VACACIONES AÑO-FER (FUERA DE COMÚN)','a']];
+  s.pres={personal:SD.map((x,i)=>({id:'p'+i,nombre:x[0],imp:null,per:x[1]})),comun:[]}}
+ if(!s.comunSeed){s.comunSeed=1;if(!s.pres.comun.length){const SC=[['I.B.I.','a'],['BASURAS','m'],['SEGURO VIVIENDA','a'],['EXTRAS CASA','m'],['NETFLIX','m'],['GOOGLE DRIVE','m'],['ELECTRICIDAD','m'],['AGUA, ALCANTARILLADO Y DEPURACION','m'],['TELEFONÍA','m'],['BOMBONAS GAS','m'],['IMPROVISACIÓN','m'],['PEAJES','m'],['SEGURO','a'],['COMUNIDAD PROPIETARIOS','m'],['FIBRA','m'],['ELECTRICIDAD Y GAS','m'],['IBI','a'],['VARIOS-LIMPIEZA-ETC','m'],['AHORRO FINIZENS','m'],['OCIO','m'],['VACACIONES','a'],['TEATRO','m'],['TELEPEAJE','m'],['I. CIRCULACIÓN','a'],['SEGURO COCHE','a']];
+  s.pres.comun=SC.map((x,i)=>({id:'c'+i,nombre:x[0],imp:null,per:x[1],tipo:'c'}))}}
  s.data=s.data||{};CATS.forEach(c=>{s.data[c.id]=s.data[c.id]||[]});
  return s;
 }
@@ -236,7 +241,7 @@ const $app=document.getElementById('app');
 function go(v){view=v;edit=false;render();window.scrollTo(0,0)}
 function render(){
  if(locked){lockScreen();return}
- if(view.name==='menu')menu();else if(view.name==='sec')seccion(view.id);else if(view.name==='home')home();else if(view.name==='list')list(view.cat);else resumen();
+ if(view.name==='menu')menu();else if(view.name==='sec')seccion(view.id);else if(view.name==='pres')presView(view.k);else if(view.name==='home')home();else if(view.name==='list')list(view.cat);else resumen();
 }
 let fbReady=false,lastOk=0;
 function estado(){
@@ -258,7 +263,8 @@ function estado(){
 function verEstado(){const e=estado();alert(e.t+'\n\n• '+e.d.join('\n• '))}
 function estadoHtml(){const e=estado();const h=lastOk?' · '+new Date(lastOk).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'}):'';
  return `<div class="est ${e.c}" onclick="verEstado()">● ${e.t}${e.c==='ok'?h:''}</div>`}
-function head(t,back){return `<header>${back?`<button class="ib" onclick="go({name:\'${back==='menu'?'menu':'home'}\'})">←</button>`:''}<h1>${t}</h1>${view.name==='home'?`<button class="ib ${edit?'on':''}" id="ed">${edit?'Hecho':'↕ Ordenar'}</button>`:''}</header>`+estadoHtml()}
+function head(t,back){const bt=back==='menu'?"{name:'menu'}":back==='pres'?"{name:'sec',id:'presupuesto'}":"{name:'home'}";
+ return `<header>${back?`<button class="ib" onclick="go(${bt})">←</button>`:''}<h1>${t}</h1>${view.name==='home'?`<button class="ib ${edit?'on':''}" id="ed">${edit?'Hecho':'↕ Ordenar'}</button>`:''}</header>`+estadoHtml()}
 const SECS=[
  {id:'patrimonio',n:'Patrimonio',i:'💼',v:{name:'home'}},
  {id:'presupuesto',n:'Presupuesto anual',i:'🗓️'},
@@ -270,7 +276,7 @@ function menu(){
  filtro='todo';
  let h=`<header><h1>💼 Mis finanzas</h1><button class="ib" id="eye">${S.hide?'🙈':'👁'}</button>${S.pin?'<button class="ib" id="lk">🔒</button>':''}</header>`+estadoHtml();
  SECS.forEach(x=>{
-  const sub=x.id==='patrimonio'?'Activos, deudas, fondos y resumen':x.id==='suscripciones'?S.subs.length+' suscripción(es)':'Apartado preparado';
+  const sub=x.id==='patrimonio'?'Activos, deudas, fondos y resumen':x.id==='suscripciones'?S.subs.length+' suscripción(es)':x.id==='presupuesto'?'Personal y común':'Apartado preparado';
   const am=x.id==='patrimonio'?`<span class="am ${cls(totals().sal)}">${money(totals().sal)}</span>`:'';
   h+=`<button class="tile" onclick="go(${x.v?JSON.stringify(x.v).replace(/"/g,"'"):`{name:'sec',id:'${x.id}'}`})"><span class="ic">${x.i}</span><span class="nm">${x.n}<div class="sub">${sub}</div></span>${am}</button>`;
  });
@@ -313,8 +319,57 @@ function openSub(id){
   const o=it||{id:uid()};o.nombre=n;o.imp=v;o.per=q('#s_p').value;o.venc=q('#s_v').value;o.pago=q('#s_c').value.trim();
   if(!it)S.subs.push(o);save();close();render()};
 }
+const PERF={m:12,t:4,s:2,a:1,c:0.25},PERN={m:'Mensual',t:'Trimestral',s:'Semestral',a:'Anual',c:'Cada 4 años'},PSP={m:'Mens.',t:'Trim.',s:'Sem.',a:'Anual',c:'4 años'};
+const PRN={personal:'Presupuesto personal',comun:'Presupuesto común'};
+const ownL=x=>x.dueno==='l'?'Leti':'Fer';
+function aport(){const an=x=>(x.imp||0)*PERF[x.per],C=S.pres.comun;
+ const com=C.filter(x=>x.tipo!=='p').reduce((t,x)=>t+an(x),0),pf=C.filter(x=>x.tipo==='p'&&x.dueno!=='l').reduce((t,x)=>t+an(x),0),pl=C.filter(x=>x.tipo==='p'&&x.dueno==='l').reduce((t,x)=>t+an(x),0);
+ return{com,pf,pl,fer:com/2+pf,leti:com/2+pl,tot:com+pf+pl}}
+const cAn=x=>(x.imp||0)*PERF[x.per];
+const ferCasa=c=>S.pres.comun.filter(x=>(c==='n'?!x.casa:x.casa===c)).reduce((t,x)=>t+(x.tipo==='p'?(x.dueno==='l'?0:cAn(x)):cAn(x)/2),0);
+const autoVal=id=>id==='p0'?ferCasa('o'):id==='p1'?ferCasa('g'):null;
+const pref=x=>(x.tipo==='p'?'👤'+(x.dueno==='l'?'L':'F'):'👥')+(x.casa==='o'?'·O':x.casa==='g'?'·G':'')+' ';
+const presAnual=k=>S.pres[k].reduce((t,x)=>{const a=k==='personal'?autoVal(x.id):null;return t+(a!=null?a:(x.imp||0)*PERF[x.per])},0);
+function presMenu(){
+ let h=head('🗓️ Presupuesto anual','menu');
+ [['personal','👤'],['comun','👥']].forEach(([k,i])=>{
+  h+=`<button class="tile" onclick="go({name:'pres',k:'${k}'})"><span class="ic">${i}</span><span class="nm">${PRN[k]}<div class="sub">${S.pres[k].length} concepto(s)</div></span><span class="am">${money(presAnual(k))}<div class="sub" style="text-align:right">al año</div></span></button>`});
+ $app.innerHTML=h;
+}
+function presView(k){
+ let h=head(PRN[k],'pres');
+ let r='';
+ S.pres[k].forEach(x=>{const au=k==='personal'?autoVal(x.id):null;
+  if(au!=null){r+=`<tr class="item" onclick="alert('Esta línea se rellena sola con tu parte de los gastos del Presupuesto común asignados a esta casa.')"><td class="fn">${esc(x.nombre)}</td><td>Auto</td><td>${sm(au)}</td><td>${sm(au)}</td><td>${sm(au/12)}</td></tr>`;return}
+  const an=(x.imp||0)*PERF[x.per];
+  r+=`<tr class="item" onclick="openPres('${k}','${x.id}')"><td class="fn">${k==='comun'?pref(x):''}${esc(x.nombre)}</td><td>${PSP[x.per]}</td><td>${x.imp==null?'—':sm(x.imp)}</td><td>${x.imp==null?'—':sm(an)}</td><td>${x.imp==null?'—':sm(an/12)}</td></tr>`});
+ const t=presAnual(k);
+ if(k==='personal'){const o=ferCasa('o'),g=ferCasa('g'),n=ferCasa('n');h+=`<div class="card"><div class="mut">Tu aportación a la cuenta común (se rellena sola en las líneas CONTRIBUCIÓN)</div><div class="row"><span>Otero</span><b>${money(o)}</b></div><div class="row"><span>Gijón</span><b>${money(g)}</b></div>${n>0?`<div class="row"><span class="neg">⚠ Sin casa asignada</span><b class="neg">${money(n)}</b></div><div class="note">Asigna Otero o Gijón a esos conceptos en el Presupuesto común para que cuenten en tu total.</div>`:''}</div>`}
+ if(!S.pres[k].length)h+='<div class="note">Todavía no hay conceptos. Añade el primero.</div>';
+ else h+=`<div class="card" style="padding:10px 6px"><div style="overflow-x:auto"><table class="sb pr"><tr><th>Concepto</th><th>Pago</th><th>Importe €</th><th>Año €</th><th>Mes €</th></tr>${r}<tr style="font-weight:700"><td class="fn">TOTAL</td><td></td><td></td><td>${sm(t)}</td><td>${sm(t/12)}</td></tr>${k==='comun'?(()=>{const a=S.pres.comun.filter(x=>x.tipo!=='p').reduce((q,x)=>q+(x.imp||0)*PERF[x.per],0),b=t-a;return `<tr><td class="fn">👥 Común</td><td></td><td></td><td>${sm(a)}</td><td>${sm(a/12)}</td></tr><tr><td class="fn">👤 Solo personal</td><td></td><td></td><td>${sm(b)}</td><td>${sm(b/12)}</td></tr>`})():''}</table></div>${k==='comun'?(()=>{const g=aport();return `<div class="card" style="margin:10px 4px 4px"><div class="mut" style="margin-bottom:6px">Importe a aportar a la cuenta común (el común al 50 % + lo solo personal de cada uno)</div><table class="sb"><tr><th>Quién</th><th>Año €</th><th>Mes €</th></tr><tr><td class="fn">Leti</td><td>${sm(g.leti)}</td><td>${sm(g.leti/12)}</td></tr><tr><td class="fn">Fer</td><td>${sm(g.fer)}</td><td>${sm(g.fer/12)}</td></tr><tr style="font-weight:700"><td class="fn">TOTAL cuenta</td><td>${sm(g.tot)}</td><td>${sm(g.tot/12)}</td></tr></table></div>`})():''}<div class="note">${k==='comun'?'👥 gasto común (50 % cada uno) · 👤F / 👤L gasto solo de Fer / solo de Leti aunque se pague en la cuenta común · ·O / ·G = casa Otero / Gijón. ':''}«Importe €» es lo que pagas cada vez, según «Pago». «Año €» y «Mes €» se calculan solos. Toca una fila para poner o cambiar el importe.</div></div>`;
+ h+=`<button class="btn" onclick="openPres('${k}')">+ Añadir concepto</button>`;
+ $app.innerHTML=h;
+}
+function openPres(k,id){
+ const it=id?S.pres[k].find(x=>x.id===id):null;
+ const m=document.createElement('div');m.className='modal';
+ m.innerHTML=`<div class="sheet"><h2 style="margin:0 0 4px">${it?'Editar':'Añadir'} · ${PRN[k]}</h2>
+ <label>Concepto</label><input id="r_n" value="${it?esc(it.nombre):''}">
+ <label>Importe cada vez que se paga (€)</label><input id="r_i" inputmode="decimal" value="${it&&it.imp!=null?String(it.imp).replace('.',','):''}">
+ ${k==='comun'?`<label>Tipo de gasto</label><select id="r_t"><option value="c" ${!it||it.tipo!=='p'?'selected':''}>👥 Común</option><option value="p" ${it&&it.tipo==='p'?'selected':''}>👤 Solo personal (aunque se pague en la cuenta común)</option></select><label>Casa a la que se aplica</label><select id="r_c"><option value="" ${!it||!it.casa?'selected':''}>— sin asignar —</option><option value="o" ${it&&it.casa==='o'?'selected':''}>Otero</option><option value="g" ${it&&it.casa==='g'?'selected':''}>Gijón</option></select><label>Si es solo personal, ¿de quién?</label><select id="r_d"><option value="f" ${!it||it.dueno!=='l'?'selected':''}>Fer</option><option value="l" ${it&&it.dueno==='l'?'selected':''}>Leti</option></select>`:''}
+ <label>Cada cuánto se paga</label><select id="r_p">${Object.keys(PERN).map(q=>`<option value="${q}" ${(it?it.per:'m')===q?'selected':''}>${PERN[q]}</option>`).join('')}</select>
+ <button class="btn" id="sv">Guardar</button>${it?'<button class="btn del" id="dl">Eliminar</button>':''}<button class="btn sec" id="cn">Cancelar</button></div>`;
+ document.body.appendChild(m);const close=()=>m.remove();const q=i=>m.querySelector(i);
+ m.onclick=e=>{if(e.target===m)close()};q('#cn').onclick=close;
+ if(it)q('#dl').onclick=()=>{if(confirm('¿Eliminar «'+it.nombre+'»?')){S.pres[k]=S.pres[k].filter(x=>x!==it);save();close();render()}};
+ q('#sv').onclick=()=>{const n=q('#r_n').value.trim(),raw=q('#r_i').value.trim(),v=raw===''?null:num(raw);
+  if(!n){alert('Pon el concepto.');return}if(raw!==''&&v==null){alert('Importe no válido.');return}
+  const o=it||{id:uid()};o.nombre=n;o.imp=v;o.per=q('#r_p').value;if(k==='comun'){o.tipo=q('#r_t').value;o.dueno=q('#r_d').value;o.casa=q('#r_c').value}
+  if(!it)S.pres[k].push(o);save();close();render()};
+}
 function seccion(id){
  if(id==='suscripciones')return subsView();
+ if(id==='presupuesto')return presMenu();
  const x=SECS.find(z=>z.id===id)||SECS[1];
  let h=head(x.i+' '+x.n,'menu');
  h+=`<div class="card"><div class="big" style="font-size:1.1rem">${x.n}</div><div class="note">Este apartado ya está preparado en la pantalla inicial. Todavía no tiene contenido: dime qué quieres que lleve y lo construimos.</div></div>`;
@@ -428,7 +483,7 @@ function resumen(){
  const sal=T.sal;
  h+=`<div class="card"><div class="mut">Saldo (activos + a favor − en contra)</div><div class="big ${cls(sal)}">${money(sal)}</div></div>`;
  h+=evolucion();h+=`<button class="btn sec" onclick="openPin()">🔒 Clave de acceso</button><button class="btn sec" onclick="openCopias()">💾 Copias de seguridad</button>`;
- h+='<div class="note">Los datos se guardan solo en este dispositivo; las copias de seguridad los protegen. · Versión 18</div>';
+ h+='<div class="note">Los datos se guardan solo en este dispositivo; las copias de seguridad los protegen. · Versión 22</div>';
  $app.innerHTML=h;
 }
 /* ===== Formularios ===== */
