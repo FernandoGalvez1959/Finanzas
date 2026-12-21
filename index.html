@@ -58,6 +58,10 @@ th{color:var(--mut);font-weight:600}
 .item{cursor:pointer}
 table.cart{font-size:.72rem}
 table.cart th,table.cart td{padding:6px 3px;white-space:nowrap}
+table.sb{font-size:.66rem}
+table.sb th,table.sb td{padding:5px 2px;white-space:nowrap}
+table.sb td.fn{position:sticky;left:0;background:var(--card);font-weight:600;max-width:72px;white-space:normal;padding-left:5px;text-align:left}
+table.sb td.cg{text-align:left;white-space:normal;max-width:60px;padding-left:6px}
 table.cart td.fn{position:sticky;left:0;background:var(--card);font-weight:600;max-width:96px;overflow:hidden;text-overflow:ellipsis;padding-left:6px}
 .est{display:flex;align-items:center;gap:8px;border-radius:12px;padding:9px 12px;margin-bottom:12px;font-size:.9rem;font-weight:600;cursor:pointer}
 .est.ok{background:#16a34a22;color:var(--ok);border:1px solid var(--ok)}
@@ -276,6 +280,8 @@ function menu(){
  const lb=document.getElementById('lk');if(lb)lb.onclick=()=>{locked=true;render()};
 }
 const PER={m:['Mensual',12],t:['Trimestral',4],s:['Semestral',2],a:['Anual',1]};
+const PS={m:'Mens.',t:'Trim.',s:'Sem.',a:'Anual'};
+const sm=v=>S.hide?'••••':new Intl.NumberFormat('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2}).format(v||0);
 function subsView(){
  let h=head('🔁 Suscripciones','menu');
  const L=S.subs.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre,'es',{sensitivity:'base'}));
@@ -283,9 +289,9 @@ function subsView(){
  let r='',tot=0;
  L.forEach(x=>{tot+=(x.imp||0)*PER[x.per][1];
   const st=!x.venc?'':x.venc<hoy?'neg':x.venc<=lim?'" style="color:var(--warn);font-weight:700':'';
-  r+=`<tr class="item" onclick="openSub('${x.id}')"><td class="fn">${esc(x.nombre)}</td><td>${PER[x.per][0]}</td><td>${money(x.imp)}</td><td>${money(x.imp*PER[x.per][1]/12)}</td><td class="${st}">${fs2(x.venc)}</td><td style="text-align:left">${esc(x.pago)||'—'}</td></tr>`});
+  r+=`<tr class="item" onclick="openSub('${x.id}')"><td class="fn">${esc(x.nombre)}</td><td>${PS[x.per]}</td><td>${sm(x.imp)}</td><td>${sm(x.imp*PER[x.per][1]/12)}</td><td class="${st}">${fs2(x.venc)}</td><td class="cg">${esc(x.pago)||'—'}</td></tr>`});
  if(!L.length)h+='<div class="note">Todavía no hay suscripciones.</div>';
- else h+=`<div class="card" style="padding:10px 6px"><div class="mut" style="margin:0 6px 6px">Todas las suscripciones</div><div style="overflow-x:auto"><table class="cart"><tr><th>Concepto</th><th>Periodo</th><th>Importe</th><th>Al mes</th><th>Vence</th><th style="text-align:left">Cargo a</th></tr>${r}<tr style="font-weight:700"><td class="fn">TOTAL</td><td></td><td>${money(tot)}/año</td><td>${money(tot/12)}</td><td></td><td></td></tr></table></div><div class="note">«Al mes» es el prorrateo mensual de cada pago (un pago anual se divide entre 12). Toca una fila para editarla. En rojo, vencida; en naranja, vence en menos de 30 días.</div></div>`;
+ else h+=`<div class="card" style="padding:10px 6px"><div class="mut" style="margin:0 6px 6px">Todas las suscripciones</div><div style="overflow-x:auto"><table class="sb"><tr><th>Concepto</th><th>Pago</th><th>Importe €</th><th>Mes €</th><th>Vence</th><th style="text-align:left;padding-left:6px">Cargo a</th></tr>${r}<tr style="font-weight:700"><td class="fn">TOTAL año / mes</td><td></td><td>${sm(tot)}</td><td>${sm(tot/12)}</td><td></td><td></td></tr></table></div><div class="note">«Mes €» es el prorrateo mensual de cada pago (un pago anual se divide entre 12). Toca una fila para editarla. En rojo, vencida; en naranja, vence en menos de 30 días.</div></div>`;
  h+=`<button class="btn" onclick="openSub()">+ Añadir suscripción</button>`;
  $app.innerHTML=h;
 }
@@ -422,7 +428,7 @@ function resumen(){
  const sal=T.sal;
  h+=`<div class="card"><div class="mut">Saldo (activos + a favor − en contra)</div><div class="big ${cls(sal)}">${money(sal)}</div></div>`;
  h+=evolucion();h+=`<button class="btn sec" onclick="openPin()">🔒 Clave de acceso</button><button class="btn sec" onclick="openCopias()">💾 Copias de seguridad</button>`;
- h+='<div class="note">Los datos se guardan solo en este dispositivo; las copias de seguridad los protegen. · Versión 17</div>';
+ h+='<div class="note">Los datos se guardan solo en este dispositivo; las copias de seguridad los protegen. · Versión 18</div>';
  $app.innerHTML=h;
 }
 /* ===== Formularios ===== */
